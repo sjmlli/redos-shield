@@ -1,5 +1,4 @@
 import React from 'react';
-import { UI_TEXT, type Lang } from '../i18n/translations';
 
 export type AppTab = 'analyzer' | 'sandbox' | 'equivalence' | 'scanner';
 
@@ -8,8 +7,6 @@ interface HeaderProps {
   onSelectTab: (tab: AppTab) => void;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
-  lang: Lang;
-  onToggleLang: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -17,43 +14,37 @@ export const Header: React.FC<HeaderProps> = ({
   onSelectTab,
   theme,
   onToggleTheme,
-  lang,
-  onToggleLang,
 }) => {
-  const t = UI_TEXT[lang];
   const tabs: Array<{ id: AppTab; label: string }> = [
-    { id: 'analyzer', label: t.tabAnalyzer },
-    { id: 'sandbox', label: t.tabSandbox },
-    { id: 'equivalence', label: t.tabEquivalence },
-    { id: 'scanner', label: t.tabScanner },
+    { id: 'analyzer', label: '01. ANALYZER & GRAPH' },
+    { id: 'sandbox', label: '02. SANDBOX & DEBUGGER' },
+    { id: 'equivalence', label: '03. EQUIVALENCE DIFF' },
+    { id: 'scanner', label: '04. CODEBASE SCANNER & CLI' },
   ];
 
   return (
     <header className="border-b border-[var(--border-strong)] bg-[var(--bg-surface)]">
       <div className="max-w-[1440px] mx-auto px-6 pt-3 pb-0 flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-baseline gap-3" dir="ltr">
+          <div className="flex items-baseline gap-3">
             <h1 className="text-base font-bold tracking-tight uppercase font-mono">
               REDOS-SHIELD
             </h1>
             <span className="text-xs font-mono text-[var(--text-muted)]">
-              {t.subtitle}
+              STATIC AUTOMATA AMBIGUITY ANALYZER &amp; DFA COMPILER
             </span>
           </div>
 
-          <div className="flex items-center gap-2 text-xs font-mono">
-            <button
-              onClick={onToggleLang}
-              className="border border-[var(--border-strong)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-inset)] text-[var(--text-primary)] px-2.5 py-1 transition-colors cursor-pointer"
-            >
-              {t.langLabel}
-            </button>
+          <div className="flex items-center gap-3 text-xs font-mono">
+            <span className="hidden lg:inline text-[var(--text-muted)]">
+              ENGINE: RUST WASM32 / TARJAN SCC
+            </span>
             <button
               onClick={onToggleTheme}
               aria-label="Toggle color theme"
               className="border border-[var(--border-strong)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-inset)] text-[var(--text-primary)] px-2.5 py-1 transition-colors cursor-pointer"
             >
-              {t.themeLabel}: {theme.toUpperCase()}
+              THEME: {theme.toUpperCase()}
             </button>
           </div>
         </div>

@@ -7,7 +7,6 @@ import type {
   MatcherBenchmarkResult,
 } from './types/analyzer';
 import { Header, type AppTab } from './components/Header';
-import { UI_TEXT, type Lang } from './i18n/translations';
 import { RegexEditor } from './components/RegexEditor';
 import { VulnerabilityCard } from './components/VulnerabilityCard';
 import { ExploitBuilder } from './components/ExploitBuilder';
@@ -22,8 +21,6 @@ import { AutomataGraph } from './components/AutomataGraph';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('analyzer');
-  const [lang, setLang] = useState<Lang>(() => (localStorage.getItem('redos-shield-lang') === 'fa' ? 'fa' : 'en'));
-  const t = UI_TEXT[lang];
 
   const [pattern, setPattern] = useState<string>(() => {
     const params = new URLSearchParams(window.location.search);
@@ -80,12 +77,7 @@ export function App() {
         onSelectTab={setActiveTab}
         theme={theme}
         onToggleTheme={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
-        lang={lang}
-        onToggleLang={() => {
-          const next = lang === 'en' ? 'fa' : 'en';
-          setLang(next);
-          localStorage.setItem('redos-shield-lang', next);
-        }}
+
       />
 
       {activeTab === 'analyzer' && (
@@ -114,7 +106,7 @@ export function App() {
                   <section className="bg-[var(--bg-surface)] border border-[var(--border-strong)]">
                     <div className="border-b border-[var(--border-strong)] px-4 py-2 bg-[var(--bg-subtle)] flex items-center justify-between">
                       <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-[var(--text-primary)]">
-                        {t.validWitnessTitle}
+                        POSITIVE TEST WITNESSES (VALID MATCH SAMPLES)
                       </span>
                       <span className="text-[10px] font-mono text-[var(--text-muted)]">DFA BFS</span>
                     </div>
