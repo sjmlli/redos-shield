@@ -19,6 +19,67 @@ import type {
 } from '../types/analyzer';
 
 
+
+function exportAutomatonSvg(filename: string, nodes: Node[], edges: Edge[], isDark: boolean) {
+  if (nodes.length === 0) return;
+  const xs = nodes.map((n) => n.position.x);
+  const ys = nodes.map((n) => n.position.y);
+  const minX = Math.min(...xs) - 60;
+  const minY = Math.min(...ys) - 60;
+  const maxX = Math.max(...xs) + 120;
+  const maxY = Math.max(...ys) + 120;
+  const width = Math.max(400, maxX - minX);
+  const height = Math.max(240, maxY - minY);
+
+  const bg = isDark ? '#111113' : '#FFFFFF';
+  const stroke = isDark ? '#E4E4E7' : '#111111';
+  const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+
+  const svgLines = [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${width} ${height}" width="${width}" height="${height}">`,
+    `  <defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="${stroke}"/></marker></defs>`,
+    `  <rect x="${minX}" y="${minY}" width="${width}" height="${height}" fill="${bg}"/>`,
+  ];
+
+  edges.forEach((e) => {
+    const s = nodeMap.get(e.source);
+    const t = nodeMap.get(e.target);
+    if (!s || !t) return;
+    const x1 = s.position.x + 26;
+    const y1 = s.position.y + 26;
+    const x2 = t.position.x + 26;
+    const y2 = t.position.y + 26;
+    const lbl = String(e.label ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    if (s.id === t.id) {
+      svgLines.push(`  <path d="M ${x1 - 10} ${y1 - 22} C ${x1 - 30} ${y1 - 65}, ${x1 + 30} ${y1 - 65}, ${x1 + 10} ${y1 - 22}" fill="none" stroke="${stroke}" stroke-width="1.5" marker-end="url(#arrow)"/>`);
+      svgLines.push(`  <text x="${x1}" y="${y1 - 56}" fill="${stroke}" font-family="monospace" font-size="11" text-anchor="middle">${lbl}</text>`);
+    } else {
+      const mx = (x1 + x2) / 2;
+      const my = (y1 + y2) / 2 - 8;
+      svgLines.push(`  <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${stroke}" stroke-width="1.5" marker-end="url(#arrow)"/>`);
+      svgLines.push(`  <text x="${mx}" y="${my}" fill="${stroke}" font-family="monospace" font-size="11" text-anchor="middle">${lbl}</text>`);
+    }
+  });
+
+  nodes.forEach((n) => {
+    const cx = n.position.x + 26;
+    const cy = n.position.y + 26;
+    svgLines.push(`  <circle cx="${cx}" cy="${cy}" r="24" fill="${bg}" stroke="${stroke}" stroke-width="2"/>`);
+    svgLines.push(`  <text x="${cx}" y="${cy + 4}" fill="${stroke}" font-family="monospace" font-size="12" font-weight="bold" text-anchor="middle">${n.id}</text>`);
+  });
+
+  svgLines.push('</svg>');
+  const blob = new Blob([svgLines.join('\n')], { type: 'image/svg+xml;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
 function downloadGraphText(filename: string, content: string) {
   const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
   const url = URL.createObjectURL(blob);
@@ -380,6 +441,12 @@ export const AutomataGraph: React.FC<AutomataGraphProps> = ({
         )}
 
         <div className="ml-auto flex items-center gap-1.5">
+          <button
+            onClick={() => exportAutomatonSvg(`redos-shield-${activeTab}.svg`, nodes, edges, isDark)}
+            className="px-2 py-0.5 text-[10px] border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] cursor-pointer"
+          >
+            EXPORT SVG
+          </button>
           <button
             onClick={() => {
               const lines = ['stateDiagram-v2', '  direction LR'];

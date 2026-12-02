@@ -12,6 +12,7 @@ import { RegexEditor } from './components/RegexEditor';
 import { VulnerabilityCard } from './components/VulnerabilityCard';
 import { ExploitBuilder } from './components/ExploitBuilder';
 import { EngineMatrixCard } from './components/EngineMatrixCard';
+import { AiAdvisorCard } from './components/AiAdvisorCard';
 import { BenchmarkPanel } from './components/BenchmarkPanel';
 import { LiveSandboxPanel } from './components/LiveSandboxPanel';
 import { BacktrackDebuggerPanel } from './components/BacktrackDebuggerPanel';
@@ -136,6 +137,8 @@ export function App() {
                     </div>
                   </section>
                 )}
+
+                <AiAdvisorCard pattern={pattern} report={report} onApplyPattern={setPattern} />
 
                 <EngineMatrixCard pattern={pattern} report={report} />
               </>
