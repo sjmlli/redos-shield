@@ -1,0 +1,60 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-canvas: #F8F8F7;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F4F4F5;
+  --bg-inset: #FAFAFA;
+  --border-strong: #111111;
+  --border-muted: #E4E4E7;
+  --text-primary: #111111;
+  --text-secondary: #3F3F46;
+  --text-muted: #71717A;
+  --accent-inv-bg: #111111;
+  --accent-inv-fg: #FFFFFF;
+}
+
+.dark {
+  --bg-canvas: #09090B;
+  --bg-surface: #111113;
+  --bg-subtle: #18181B;
+  --bg-inset: #0D0D0F;
+  --border-strong: #3F3F46;
+  --border-muted: #27272A;
+  --text-primary: #F4F4F5;
+  --text-secondary: #D4D4D8;
+  --text-muted: #A1A1AA;
+  --accent-inv-bg: #F4F4F5;
+  --accent-inv-fg: #09090B;
+}
+
+@layer base {
+  body {
+    font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+  }
+
+  code, pre, input, select, .font-mono {
+    font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+}
+
+.react-flow__controls {
+  box-shadow: none !important;
+  border: 1px solid var(--border-strong) !important;
+  border-radius: 0 !important;
+}
+
+.react-flow__controls-button {
+  background: var(--bg-surface) !important;
+  border-bottom: 1px solid var(--border-muted) !important;
+  color: var(--text-primary) !important;
+  fill: var(--text-primary) !important;
+  border-radius: 0 !important;
+}
+
+.react-flow__controls-button:hover {
+  background: var(--bg-subtle) !important;
+}
