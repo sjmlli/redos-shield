@@ -41,6 +41,7 @@ export interface AnalysisReport {
   exploit_suffix: string;
   full_exploit_string: string;
   sanitized_regex: string | null;
+  valid_samples: string[];
   nfa_nodes: GraphNode[];
   nfa_edges: GraphEdge[];
   dfa_nodes: GraphNode[];
@@ -145,4 +146,14 @@ export interface BacktrackSimulationResult {
   max_stack_depth: number;
   truncated: boolean;
   trace: BacktrackStep[];
+}
+
+export interface EquivalenceResult {
+  are_equivalent: boolean;
+  counterexample: string | null;
+  matches_first: boolean;
+  matches_second: boolean;
+  dfa1_states: number;
+  dfa2_states: number;
+  error: string | null;
 }

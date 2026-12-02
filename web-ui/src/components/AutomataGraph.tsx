@@ -18,6 +18,19 @@ import type {
   ProductGraphNode,
 } from '../types/analyzer';
 
+
+function downloadGraphText(filename: string, content: string) {
+  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
 interface AutomataGraphProps {
   nfaNodes: GraphNode[];
   nfaEdges: GraphEdge[];
@@ -365,6 +378,39 @@ export const AutomataGraph: React.FC<AutomataGraphProps> = ({
             Ambiguous SCC Cycle
           </span>
         )}
+
+        <div className="ml-auto flex items-center gap-1.5">
+          <button
+            onClick={() => {
+              const lines = ['stateDiagram-v2', '  direction LR'];
+              nodes.forEach((n) => {
+                lines.push(`  state "${n.id}" as s${n.id}`);
+              });
+              edges.forEach((e) => {
+                const lbl = String(e.label ?? '').replace(/"/g, "'");
+                lines.push(`  s${e.source} --> s${e.target}: ${lbl}`);
+              });
+              downloadGraphText(`redos-shield-${activeTab}.mmd`, lines.join('\n'));
+            }}
+            className="px-2 py-0.5 text-[10px] border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] cursor-pointer"
+          >
+            EXPORT MERMAID
+          </button>
+          <button
+            onClick={() => {
+              const lines = ['digraph Automaton {', '  rankdir=LR;', '  node [shape=circle fontname="monospace"];'];
+              edges.forEach((e) => {
+                const lbl = String(e.label ?? '').replace(/"/g, '\"');
+                lines.push(`  "${e.source}" -> "${e.target}" [label="${lbl}"];`);
+              });
+              lines.push('}');
+              downloadGraphText(`redos-shield-${activeTab}.dot`, lines.join('\n'));
+            }}
+            className="px-2 py-0.5 text-[10px] border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] cursor-pointer"
+          >
+            EXPORT DOT
+          </button>
+        </div>
       </div>
 
       <div className="flex-1 bg-[var(--bg-surface)] flex items-center justify-center">

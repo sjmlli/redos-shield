@@ -1,6 +1,7 @@
 pub mod analyzer;
 pub mod backtrack;
 pub mod dfa;
+pub mod equivalence;
 pub mod matcher;
 pub mod nfa;
 pub mod parser;
@@ -8,6 +9,7 @@ pub mod parser;
 use analyzer::{analyze_nfa, ProductGraphEdge, ProductGraphNode, VulnerabilityLevel};
 use backtrack::{simulate_backtracking, BacktrackSimulationResult};
 use dfa::{format_ranges_label, Dfa};
+use equivalence::{check_dfa_equivalence, generate_valid_samples, EquivalenceResult};
 use matcher::{match_dfa, trace_dfa, DfaTraceResult};
 use nfa::{Nfa, TransitionLabel};
 use parser::parse_regex;
@@ -43,6 +45,7 @@ pub struct AnalysisReport {
     pub exploit_suffix: String,
     pub full_exploit_string: String,
     pub sanitized_regex: Option<String>,
+    pub valid_samples: Vec<String>,
     pub nfa_nodes: Vec<GraphNode>,
     pub nfa_edges: Vec<GraphEdge>,
     pub dfa_nodes: Vec<GraphNode>,
@@ -77,6 +80,7 @@ pub fn analyze_regex(pattern: &str) -> JsValue {
                 exploit_suffix: String::new(),
                 full_exploit_string: String::new(),
                 sanitized_regex: None,
+                valid_samples: Vec::new(),
                 nfa_nodes: Vec::new(),
                 nfa_edges: Vec::new(),
                 dfa_nodes: Vec::new(),
@@ -118,8 +122,9 @@ pub fn analyze_regex(pattern: &str) -> JsValue {
         }
     }
 
-    let (dfa_nodes, dfa_edges, sanitized_regex, dfa_warning) = match Dfa::from_nfa(&nfa) {
+    let (dfa_nodes, dfa_edges, sanitized_regex, valid_samples, dfa_warning) = match Dfa::from_nfa(&nfa) {
         Ok(dfa) => {
+            let samples = generate_valid_samples(&dfa, 6);
             let nodes: Vec<GraphNode> = dfa
                 .states
                 .iter()
@@ -145,9 +150,9 @@ pub fn analyze_regex(pattern: &str) -> JsValue {
             }
 
             let sanitized = dfa.to_sanitized_regex();
-            (nodes, edges, sanitized, None)
+            (nodes, edges, sanitized, samples, None)
         }
-        Err(err) => (Vec::new(), Vec::new(), None, Some(err.to_string())),
+        Err(err) => (Vec::new(), Vec::new(), None, Vec::new(), Some(err.to_string())),
     };
 
     let elapsed_us = current_time_us().saturating_sub(start_us);
@@ -163,6 +168,7 @@ pub fn analyze_regex(pattern: &str) -> JsValue {
         exploit_suffix: vuln.exploit_suffix,
         full_exploit_string: vuln.full_exploit_string,
         sanitized_regex,
+        valid_samples,
         nfa_nodes,
         nfa_edges,
         dfa_nodes,
@@ -295,4 +301,77 @@ fn current_time_ms() -> f64 {
 
 fn current_time_us() -> u64 {
     (current_time_ms() * 1000.0) as u64
+}
+
+#[wasm_bindgen]
+pub fn check_regex_equivalence(pattern1: &str, pattern2: &str) -> JsValue {
+    let ast1 = match parse_regex(pattern1) {
+        Ok(a) => a,
+        Err(e) => {
+            return serde_wasm_bindgen::to_value(&EquivalenceResult {
+                are_equivalent: false,
+                counterexample: None,
+                matches_first: false,
+                matches_second: false,
+                dfa1_states: 0,
+                dfa2_states: 0,
+                error: Some(format!("Pattern 1 syntax error: {e}")),
+            })
+            .unwrap();
+        }
+    };
+
+    let ast2 = match parse_regex(pattern2) {
+        Ok(a) => a,
+        Err(e) => {
+            return serde_wasm_bindgen::to_value(&EquivalenceResult {
+                are_equivalent: false,
+                counterexample: None,
+                matches_first: false,
+                matches_second: false,
+                dfa1_states: 0,
+                dfa2_states: 0,
+                error: Some(format!("Pattern 2 syntax error: {e}")),
+            })
+            .unwrap();
+        }
+    };
+
+    let nfa1 = Nfa::from_ast(&ast1).to_epsilon_free();
+    let nfa2 = Nfa::from_ast(&ast2).to_epsilon_free();
+
+    let dfa1 = match Dfa::from_nfa(&nfa1) {
+        Ok(d) => d,
+        Err(e) => {
+            return serde_wasm_bindgen::to_value(&EquivalenceResult {
+                are_equivalent: false,
+                counterexample: None,
+                matches_first: false,
+                matches_second: false,
+                dfa1_states: 0,
+                dfa2_states: 0,
+                error: Some(format!("Pattern 1 DFA error: {e}")),
+            })
+            .unwrap();
+        }
+    };
+
+    let dfa2 = match Dfa::from_nfa(&nfa2) {
+        Ok(d) => d,
+        Err(e) => {
+            return serde_wasm_bindgen::to_value(&EquivalenceResult {
+                are_equivalent: false,
+                counterexample: None,
+                matches_first: false,
+                matches_second: false,
+                dfa1_states: 0,
+                dfa2_states: 0,
+                error: Some(format!("Pattern 2 DFA error: {e}")),
+            })
+            .unwrap();
+        }
+    };
+
+    let res = check_dfa_equivalence(&dfa1, &dfa2);
+    serde_wasm_bindgen::to_value(&res).unwrap()
 }

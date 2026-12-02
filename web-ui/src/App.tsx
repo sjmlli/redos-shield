@@ -6,17 +6,24 @@ import type {
   DfaTraceResult,
   MatcherBenchmarkResult,
 } from './types/analyzer';
-import { Header } from './components/Header';
+import { Header, type AppTab } from './components/Header';
+import { UI_TEXT, type Lang } from './i18n/translations';
 import { RegexEditor } from './components/RegexEditor';
 import { VulnerabilityCard } from './components/VulnerabilityCard';
 import { ExploitBuilder } from './components/ExploitBuilder';
+import { EngineMatrixCard } from './components/EngineMatrixCard';
 import { BenchmarkPanel } from './components/BenchmarkPanel';
 import { LiveSandboxPanel } from './components/LiveSandboxPanel';
 import { BacktrackDebuggerPanel } from './components/BacktrackDebuggerPanel';
-import { BatchScannerModal } from './components/BatchScannerModal';
+import { EquivalenceTab } from './components/EquivalenceTab';
+import { ScannerTab } from './components/ScannerTab';
 import { AutomataGraph } from './components/AutomataGraph';
 
 export function App() {
+  const [activeTab, setActiveTab] = useState<AppTab>('analyzer');
+  const [lang, setLang] = useState<Lang>(() => (localStorage.getItem('redos-shield-lang') === 'fa' ? 'fa' : 'en'));
+  const t = UI_TEXT[lang];
+
   const [pattern, setPattern] = useState<string>(() => {
     const params = new URLSearchParams(window.location.search);
     return params.get('q') ?? '^(a+)+$';
@@ -26,7 +33,6 @@ export function App() {
   const [sandboxInput, setSandboxInput] = useState<string>('aaaa');
   const [traceEnabled, setTraceEnabled] = useState<boolean>(false);
   const [activeBacktrackStep, setActiveBacktrackStep] = useState<BacktrackStep | null>(null);
-  const [scannerOpen, setScannerOpen] = useState<boolean>(false);
 
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     const saved = localStorage.getItem('redos-shield-theme');
@@ -69,91 +75,176 @@ export function App() {
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col">
       <Header
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
         theme={theme}
         onToggleTheme={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
-        onOpenScanner={() => setScannerOpen(true)}
+        lang={lang}
+        onToggleLang={() => {
+          const next = lang === 'en' ? 'fa' : 'en';
+          setLang(next);
+          localStorage.setItem('redos-shield-lang', next);
+        }}
       />
 
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-5 space-y-4">
-          <RegexEditor
-            pattern={pattern}
-            onChange={setPattern}
-            isValidSyntax={report.is_valid_syntax}
-            errorMessage={report.error_message}
-          />
+      {activeTab === 'analyzer' && (
+        <main className="flex-1 max-w-[1440px] w-full mx-auto px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="lg:col-span-5 space-y-4">
+            <RegexEditor
+              pattern={pattern}
+              onChange={setPattern}
+              isValidSyntax={report.is_valid_syntax}
+              errorMessage={report.error_message}
+            />
 
-          {report.is_valid_syntax && (
-            <>
-              <VulnerabilityCard pattern={pattern} report={report} />
+            {report.is_valid_syntax && (
+              <>
+                <VulnerabilityCard pattern={pattern} report={report} />
 
-              <ExploitBuilder
-                pattern={pattern}
-                report={report}
-                repeatCount={repeatCount}
-                onRepeatCountChange={setRepeatCount}
-                onApplySanitized={(fixed) => setPattern(fixed)}
-              />
+                <ExploitBuilder
+                  pattern={pattern}
+                  report={report}
+                  repeatCount={repeatCount}
+                  onRepeatCountChange={setRepeatCount}
+                  onApplySanitized={(fixed) => setPattern(fixed)}
+                />
 
-              <BenchmarkPanel
-                pattern={pattern}
-                report={report}
-                repeatCount={repeatCount}
-                runDfaMatcher={handleRunDfaMatcher}
-              />
+                {report.valid_samples && report.valid_samples.length > 0 && (
+                  <section className="bg-[var(--bg-surface)] border border-[var(--border-strong)]">
+                    <div className="border-b border-[var(--border-strong)] px-4 py-2 bg-[var(--bg-subtle)] flex items-center justify-between">
+                      <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-[var(--text-primary)]">
+                        {t.validWitnessTitle}
+                      </span>
+                      <span className="text-[10px] font-mono text-[var(--text-muted)]">DFA BFS</span>
+                    </div>
+                    <div className="p-3 flex flex-wrap gap-1.5 font-mono text-xs">
+                      {report.valid_samples.map((sample, i) => (
+                        <button
+                          key={i}
+                          onClick={() => {
+                            setSandboxInput(sample);
+                            setActiveBacktrackStep(null);
+                            setTraceEnabled(true);
+                            setActiveTab('sandbox');
+                          }}
+                          title="Click to trace this valid string in Sandbox"
+                          className="px-2 py-1 border border-[var(--border-strong)] bg-[var(--bg-inset)] hover:bg-[var(--bg-subtle)] text-[#065F46] dark:text-[#6EE7B7] cursor-pointer"
+                        >
+                          {sample === '' ? 'ε (empty)' : JSON.stringify(sample)}
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )}
 
-              <LiveSandboxPanel
-                testInput={sandboxInput}
-                onTestInputChange={(val) => {
-                  setSandboxInput(val);
-                  setActiveBacktrackStep(null);
-                  setTraceEnabled(true);
-                }}
-                trace={dfaTrace}
-                isActive={traceEnabled}
-                onToggleActive={(active) => {
-                  if (active) {
+                <EngineMatrixCard pattern={pattern} report={report} />
+              </>
+            )}
+          </div>
+
+          <div className="lg:col-span-7 sticky top-6">
+            <AutomataGraph
+              nfaNodes={report.nfa_nodes}
+              nfaEdges={report.nfa_edges}
+              dfaNodes={report.dfa_nodes}
+              dfaEdges={report.dfa_edges}
+              productNodes={report.product_nodes}
+              productEdges={report.product_edges}
+              theme={theme}
+              dfaTrace={null}
+              traceEnabled={false}
+              activeBacktrackStep={null}
+            />
+          </div>
+        </main>
+      )}
+
+      {activeTab === 'sandbox' && (
+        <main className="flex-1 max-w-[1440px] w-full mx-auto px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="lg:col-span-5 space-y-4">
+            <RegexEditor
+              pattern={pattern}
+              onChange={setPattern}
+              isValidSyntax={report.is_valid_syntax}
+              errorMessage={report.error_message}
+            />
+
+            {report.is_valid_syntax && (
+              <>
+                <LiveSandboxPanel
+                  testInput={sandboxInput}
+                  onTestInputChange={(val) => {
+                    setSandboxInput(val);
                     setActiveBacktrackStep(null);
-                  }
-                  setTraceEnabled(active);
-                }}
-                exploitSample={report.risk_level !== 'Safe' ? report.full_exploit_string : undefined}
-              />
+                    setTraceEnabled(true);
+                  }}
+                  trace={dfaTrace}
+                  isActive={traceEnabled}
+                  onToggleActive={(active) => {
+                    if (active) {
+                      setActiveBacktrackStep(null);
+                    }
+                    setTraceEnabled(active);
+                  }}
+                  exploitSample={report.risk_level !== 'Safe' ? report.full_exploit_string : undefined}
+                />
 
-              <BacktrackDebuggerPanel
-                pattern={pattern}
-                report={report}
-                externalDeactivate={traceEnabled}
-                onActiveStepChange={(step) => {
-                  setActiveBacktrackStep(step);
-                  if (step) setTraceEnabled(false);
-                }}
-              />
-            </>
-          )}
-        </div>
+                <BacktrackDebuggerPanel
+                  pattern={pattern}
+                  report={report}
+                  externalDeactivate={traceEnabled}
+                  onActiveStepChange={(step) => {
+                    setActiveBacktrackStep(step);
+                    if (step) setTraceEnabled(false);
+                  }}
+                />
 
-        <div className="lg:col-span-7 sticky top-6">
-          <AutomataGraph
-            nfaNodes={report.nfa_nodes}
-            nfaEdges={report.nfa_edges}
-            dfaNodes={report.dfa_nodes}
-            dfaEdges={report.dfa_edges}
-            productNodes={report.product_nodes}
-            productEdges={report.product_edges}
-            theme={theme}
-            dfaTrace={dfaTrace}
-            traceEnabled={traceEnabled}
-            activeBacktrackStep={activeBacktrackStep}
-          />
-        </div>
-      </main>
+                <BenchmarkPanel
+                  pattern={pattern}
+                  report={report}
+                  repeatCount={repeatCount}
+                  runDfaMatcher={handleRunDfaMatcher}
+                />
+              </>
+            )}
+          </div>
 
-      <BatchScannerModal
-        isOpen={scannerOpen}
-        onClose={() => setScannerOpen(false)}
-        onSelectPattern={(pat) => setPattern(pat)}
-      />
+          <div className="lg:col-span-7 sticky top-6">
+            <AutomataGraph
+              nfaNodes={report.nfa_nodes}
+              nfaEdges={report.nfa_edges}
+              dfaNodes={report.dfa_nodes}
+              dfaEdges={report.dfa_edges}
+              productNodes={report.product_nodes}
+              productEdges={report.product_edges}
+              theme={theme}
+              dfaTrace={dfaTrace}
+              traceEnabled={traceEnabled}
+              activeBacktrackStep={activeBacktrackStep}
+            />
+          </div>
+        </main>
+      )}
+
+      {activeTab === 'equivalence' && (
+        <EquivalenceTab
+          initialPattern={pattern}
+          sanitizedPattern={report.sanitized_regex}
+          onLoadIntoAnalyzer={(pat) => {
+            setPattern(pat);
+            setActiveTab('analyzer');
+          }}
+        />
+      )}
+
+      {activeTab === 'scanner' && (
+        <ScannerTab
+          onSelectPattern={(pat) => {
+            setPattern(pat);
+            setActiveTab('analyzer');
+          }}
+        />
+      )}
     </div>
   );
 }
