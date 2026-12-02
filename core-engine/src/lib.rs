@@ -1,12 +1,14 @@
 pub mod analyzer;
+pub mod backtrack;
 pub mod dfa;
 pub mod matcher;
 pub mod nfa;
 pub mod parser;
 
 use analyzer::{analyze_nfa, ProductGraphEdge, ProductGraphNode, VulnerabilityLevel};
+use backtrack::{simulate_backtracking, BacktrackSimulationResult};
 use dfa::{format_ranges_label, Dfa};
-use matcher::match_dfa;
+use matcher::{match_dfa, trace_dfa, DfaTraceResult};
 use nfa::{Nfa, TransitionLabel};
 use parser::parse_regex;
 use serde::Serialize;
@@ -200,8 +202,8 @@ pub fn run_dfa_matcher(pattern: &str, input: &str) -> JsValue {
         }
     };
 
-    let matched = match_dfa(&dfa, input);
     let t0 = current_time_ms();
+    let matched = match_dfa(&dfa, input);
     let t1 = current_time_ms();
 
     serde_wasm_bindgen::to_value(&MatcherBenchmarkResult {
@@ -210,6 +212,65 @@ pub fn run_dfa_matcher(pattern: &str, input: &str) -> JsValue {
         error: None,
     })
     .unwrap()
+}
+
+#[wasm_bindgen]
+pub fn trace_dfa_execution(pattern: &str, input: &str) -> JsValue {
+    let ast = match parse_regex(pattern) {
+        Ok(a) => a,
+        Err(e) => {
+            return serde_wasm_bindgen::to_value(&DfaTraceResult {
+                matched: false,
+                visited_states: Vec::new(),
+                traversed_edges: Vec::new(),
+                final_state: None,
+                consumed_chars: 0,
+                error: Some(e.to_string()),
+            })
+            .unwrap();
+        }
+    };
+
+    let nfa = Nfa::from_ast(&ast).to_epsilon_free();
+    let dfa = match Dfa::from_nfa(&nfa) {
+        Ok(d) => d,
+        Err(e) => {
+            return serde_wasm_bindgen::to_value(&DfaTraceResult {
+                matched: false,
+                visited_states: Vec::new(),
+                traversed_edges: Vec::new(),
+                final_state: None,
+                consumed_chars: 0,
+                error: Some(e.to_string()),
+            })
+            .unwrap();
+        }
+    };
+
+    let trace = trace_dfa(&dfa, input);
+    serde_wasm_bindgen::to_value(&trace).unwrap()
+}
+
+#[wasm_bindgen]
+pub fn simulate_nfa_backtracking(pattern: &str, input: &str, max_steps: usize) -> JsValue {
+    let ast = match parse_regex(pattern) {
+        Ok(a) => a,
+        Err(_) => {
+            return serde_wasm_bindgen::to_value(&BacktrackSimulationResult {
+                matched: false,
+                total_steps: 0,
+                backtrack_count: 0,
+                max_stack_depth: 0,
+                truncated: false,
+                trace: Vec::new(),
+            })
+            .unwrap();
+        }
+    };
+
+    let nfa = Nfa::from_ast(&ast).to_epsilon_free();
+    let sim = simulate_backtracking(&nfa, input, max_steps);
+    serde_wasm_bindgen::to_value(&sim).unwrap()
 }
 
 fn current_time_ms() -> f64 {

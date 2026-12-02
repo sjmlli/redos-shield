@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import ReactFlow, {
   Background,
   Controls,
@@ -10,6 +10,8 @@ import ReactFlow, {
 import dagre from 'dagre';
 import 'reactflow/dist/style.css';
 import type {
+  BacktrackStep,
+  DfaTraceResult,
   GraphEdge,
   GraphNode,
   ProductGraphEdge,
@@ -24,6 +26,9 @@ interface AutomataGraphProps {
   productNodes: ProductGraphNode[];
   productEdges: ProductGraphEdge[];
   theme: 'light' | 'dark';
+  dfaTrace?: DfaTraceResult | null;
+  traceEnabled?: boolean;
+  activeBacktrackStep?: BacktrackStep | null;
 }
 
 interface UnifiedNode {
@@ -46,12 +51,14 @@ function layoutWithDagre(
   rawNodes: UnifiedNode[],
   rawEdges: UnifiedEdge[],
   isDark: boolean,
-  isProduct: boolean
+  isProduct: boolean,
+  trace?: DfaTraceResult | null,
+  activeBacktrackStep?: BacktrackStep | null
 ): { nodes: Node[]; edges: Edge[] } {
   const g = new dagre.graphlib.Graph();
   g.setDefaultEdgeLabel(() => ({}));
-  const nodeSize = isProduct ? 62 : 52;
-  g.setGraph({ rankdir: 'LR', nodesep: 60, ranksep: 105 });
+  const nodeSize = isProduct ? 60 : 52;
+  g.setGraph({ rankdir: 'LR', nodesep: 50, ranksep: 85 });
 
   rawNodes.forEach((n) => {
     g.setNode(String(n.id), { width: nodeSize, height: nodeSize });
@@ -70,6 +77,19 @@ function layoutWithDagre(
   const vulnBg = isDark ? '#450A0A' : '#FEF2F2';
   const vulnText = isDark ? '#FCA5A5' : '#991B1B';
 
+  const traceStroke = isDark ? '#34D399' : '#059669';
+  const traceBg = isDark ? '#064E3B' : '#ECFDF5';
+  const traceText = isDark ? '#6EE7B7' : '#065F46';
+
+  const stepStroke = isDark ? '#FBBF24' : '#D97706';
+  const stepBg = isDark ? '#78350F' : '#FFFBEB';
+  const stepText = isDark ? '#FDE68A' : '#92400E';
+
+  const visitedSet = new Set<number>(trace?.visited_states ?? []);
+  const traversedEdgeSet = new Set<string>(
+    (trace?.traversed_edges ?? []).map((te) => `${te.from}->${te.to}`)
+  );
+
   const nodes: Node[] = rawNodes.map((n) => {
     const pos = g.node(String(n.id)) || { x: 0, y: 0 };
 
@@ -77,7 +97,24 @@ function layoutWithDagre(
     let bgColor = defaultBg;
     let textColor = defaultStroke;
 
-    if (n.is_vulnerable) {
+    const isBacktrackCursor = activeBacktrackStep && activeBacktrackStep.state_id === n.id;
+    const isFinalTraceState = trace && trace.final_state === n.id;
+    const isVisitedTraceState = trace && visitedSet.has(n.id);
+
+    if (isBacktrackCursor) {
+      const isBacktrackAction = activeBacktrackStep.action === 'BACKTRACK';
+      borderStyle = `3px solid ${isBacktrackAction ? vulnStroke : stepStroke}`;
+      bgColor = isBacktrackAction ? vulnBg : stepBg;
+      textColor = isBacktrackAction ? vulnText : stepText;
+    } else if (isFinalTraceState) {
+      borderStyle = `3px solid ${trace.matched ? traceStroke : vulnStroke}`;
+      bgColor = trace.matched ? traceBg : vulnBg;
+      textColor = trace.matched ? traceText : vulnText;
+    } else if (isVisitedTraceState) {
+      borderStyle = `2px solid ${traceStroke}`;
+      bgColor = traceBg;
+      textColor = traceText;
+    } else if (n.is_vulnerable) {
       borderStyle = `2px solid ${vulnStroke}`;
       bgColor = vulnBg;
       textColor = vulnText;
@@ -116,7 +153,17 @@ function layoutWithDagre(
         height: nodeSize,
         borderRadius: '9999px',
         border: borderStyle,
-        outline: n.is_accept ? `3px double ${n.is_vulnerable ? vulnStroke : defaultStroke}` : undefined,
+        outline: n.is_accept
+          ? `3px double ${
+              isBacktrackCursor
+                ? stepStroke
+                : isFinalTraceState || isVisitedTraceState
+                ? traceStroke
+                : n.is_vulnerable
+                ? vulnStroke
+                : defaultStroke
+            }`
+          : undefined,
         outlineOffset: n.is_accept ? '2px' : undefined,
         backgroundColor: bgColor,
         color: textColor,
@@ -128,33 +175,47 @@ function layoutWithDagre(
     };
   });
 
-  const edges: Edge[] = rawEdges.map((e, idx) => ({
-    id: `e-${e.from}-${e.to}-${idx}`,
-    source: String(e.from),
-    target: String(e.to),
-    label: e.label,
-    animated: false,
-    style: {
-      stroke: e.is_vulnerable_loop ? vulnStroke : defaultStroke,
-      strokeWidth: e.is_vulnerable_loop ? 2 : 1.25,
-      strokeDasharray: e.is_vulnerable_loop ? '5,3' : undefined,
-    },
-    labelStyle: {
-      fill: e.is_vulnerable_loop ? vulnText : defaultStroke,
-      fontFamily: 'IBM Plex Mono, monospace',
-      fontSize: 11,
-      fontWeight: 600,
-    },
-    labelBgStyle: {
-      fill: isDark ? '#111113' : '#FFFFFF',
-      fillOpacity: 0.95,
-    },
-    labelBgPadding: [4, 2],
-    markerEnd: {
-      type: MarkerType.ArrowClosed,
-      color: e.is_vulnerable_loop ? vulnStroke : defaultStroke,
-    },
-  }));
+  const edges: Edge[] = rawEdges.map((e, idx) => {
+    const isTraversed = Boolean(trace && traversedEdgeSet.has(`${e.from}->${e.to}`));
+    const strokeColor = isTraversed
+      ? traceStroke
+      : e.is_vulnerable_loop
+      ? vulnStroke
+      : defaultStroke;
+    const labelColor = isTraversed
+      ? traceText
+      : e.is_vulnerable_loop
+      ? vulnText
+      : defaultStroke;
+
+    return {
+      id: `e-${e.from}-${e.to}-${idx}`,
+      source: String(e.from),
+      target: String(e.to),
+      label: e.label,
+      animated: isTraversed,
+      style: {
+        stroke: strokeColor,
+        strokeWidth: isTraversed ? 2.5 : e.is_vulnerable_loop ? 2 : 1.25,
+        strokeDasharray: e.is_vulnerable_loop && !isTraversed ? '5,3' : undefined,
+      },
+      labelStyle: {
+        fill: labelColor,
+        fontFamily: 'IBM Plex Mono, monospace',
+        fontSize: 11,
+        fontWeight: 600,
+      },
+      labelBgStyle: {
+        fill: isDark ? '#111113' : '#FFFFFF',
+        fillOpacity: 0.95,
+      },
+      labelBgPadding: [4, 2],
+      markerEnd: {
+        type: MarkerType.ArrowClosed,
+        color: strokeColor,
+      },
+    };
+  });
 
   return { nodes, edges };
 }
@@ -167,9 +228,24 @@ export const AutomataGraph: React.FC<AutomataGraphProps> = ({
   productNodes,
   productEdges,
   theme,
+  dfaTrace,
+  traceEnabled,
+  activeBacktrackStep,
 }) => {
   const [activeTab, setActiveTab] = useState<'nfa' | 'product' | 'dfa'>('nfa');
   const isDark = theme === 'dark';
+
+  useEffect(() => {
+    if (traceEnabled) {
+      setActiveTab('dfa');
+    }
+  }, [traceEnabled]);
+
+  useEffect(() => {
+    if (activeBacktrackStep) {
+      setActiveTab('nfa');
+    }
+  }, [activeBacktrackStep]);
 
   const productTooLarge = activeTab === 'product' && productNodes.length > 180;
 
@@ -178,7 +254,7 @@ export const AutomataGraph: React.FC<AutomataGraphProps> = ({
       return { nodes: [], edges: [] };
     }
     if (activeTab === 'nfa') {
-      return layoutWithDagre(nfaNodes, nfaEdges, isDark, false);
+      return layoutWithDagre(nfaNodes, nfaEdges, isDark, false, null, activeBacktrackStep);
     }
     if (activeTab === 'product') {
       const mapped: UnifiedNode[] = productNodes.map((p) => ({
@@ -189,13 +265,26 @@ export const AutomataGraph: React.FC<AutomataGraphProps> = ({
         is_vulnerable: p.is_vulnerable,
         is_diagonal: p.is_diagonal,
       }));
-      return layoutWithDagre(mapped, productEdges, isDark, true);
+      return layoutWithDagre(mapped, productEdges, isDark, true, null, null);
     }
-    return layoutWithDagre(dfaNodes, dfaEdges, isDark, false);
-  }, [activeTab, nfaNodes, nfaEdges, dfaNodes, dfaEdges, productNodes, productEdges, isDark, productTooLarge]);
+    return layoutWithDagre(dfaNodes, dfaEdges, isDark, false, traceEnabled ? dfaTrace : null, null);
+  }, [
+    activeTab,
+    nfaNodes,
+    nfaEdges,
+    dfaNodes,
+    dfaEdges,
+    productNodes,
+    productEdges,
+    isDark,
+    productTooLarge,
+    traceEnabled,
+    dfaTrace,
+    activeBacktrackStep,
+  ]);
 
   return (
-    <section className="bg-[var(--bg-surface)] border border-[var(--border-strong)] flex flex-col h-[680px]">
+    <section className="bg-[var(--bg-surface)] border border-[var(--border-strong)] flex flex-col h-[720px]">
       <div className="border-b border-[var(--border-strong)] px-4 py-2 bg-[var(--bg-subtle)] flex flex-wrap items-center justify-between gap-2">
         <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-[var(--text-primary)]">
           FIG. 01 —{' '}
@@ -244,7 +333,6 @@ export const AutomataGraph: React.FC<AutomataGraphProps> = ({
         </div>
       </div>
 
-      {/* Legend Bar */}
       <div className="border-b border-[var(--border-muted)] px-4 py-1.5 bg-[var(--bg-inset)] flex flex-wrap items-center gap-5 text-[11px] font-mono text-[var(--text-muted)]">
         <span className="flex items-center gap-1.5">
           <span className="inline-block w-3 h-3 rounded-full border border-[var(--text-primary)] bg-[var(--bg-subtle)]" />
@@ -261,10 +349,22 @@ export const AutomataGraph: React.FC<AutomataGraphProps> = ({
             Accepting State (F)
           </span>
         )}
-        <span className="flex items-center gap-1.5 text-[#991B1B] dark:text-[#FCA5A5]">
-          <span className="inline-block w-3 h-3 rounded-full border-2 border-[#DC2626] dark:border-[#F87171] bg-[#FEF2F2] dark:bg-[#450A0A]" />
-          Ambiguous SCC Cycle
-        </span>
+        {activeTab === 'dfa' && traceEnabled ? (
+          <span className="flex items-center gap-1.5 text-[#065F46] dark:text-[#6EE7B7]">
+            <span className="inline-block w-3 h-3 rounded-full border-2 border-[#059669] bg-[#ECFDF5] dark:bg-[#064E3B]" />
+            Traversed DFA Path
+          </span>
+        ) : activeTab === 'nfa' && activeBacktrackStep ? (
+          <span className="flex items-center gap-1.5 text-[#92400E] dark:text-[#FCD34D]">
+            <span className="inline-block w-3 h-3 rounded-full border-2 border-[#D97706] bg-[#FFFBEB] dark:bg-[#78350F]" />
+            VM Step Cursor (q{activeBacktrackStep.state_id})
+          </span>
+        ) : (
+          <span className="flex items-center gap-1.5 text-[#991B1B] dark:text-[#FCA5A5]">
+            <span className="inline-block w-3 h-3 rounded-full border-2 border-[#DC2626] dark:border-[#F87171] bg-[#FEF2F2] dark:bg-[#450A0A]" />
+            Ambiguous SCC Cycle
+          </span>
+        )}
       </div>
 
       <div className="flex-1 bg-[var(--bg-surface)] flex items-center justify-center">
@@ -279,6 +379,7 @@ export const AutomataGraph: React.FC<AutomataGraphProps> = ({
           </div>
         ) : (
           <ReactFlow
+            key={`${activeTab}-${traceEnabled ? dfaTrace?.final_state ?? 'none' : 'off'}-${activeBacktrackStep?.step_index ?? 'none'}`}
             nodes={nodes}
             edges={edges}
             fitView

@@ -19,6 +19,7 @@ pub enum RegexAst {
         min: usize,
         max: Option<usize>,
     },
+    AtomicGroup(Box<RegexAst>),
     StartAnchor,
     EndAnchor,
 }
@@ -160,15 +161,26 @@ impl Parser {
                 _ => break,
             };
 
-            // Consume optional lazy '?' or possessive '+' modifier (language-preserving for NFA)
-            if matches!(self.peek(), Some('?') | Some('+')) {
+            let mut is_possessive = false;
+            if self.peek() == Some('?') {
+                // Lazy modifier
                 self.advance();
+            } else if self.peek() == Some('+') {
+                // Possessive modifier (eliminates internal backtracking)
+                self.advance();
+                is_possessive = true;
             }
 
-            current = RegexAst::Repetition {
+            let rep = RegexAst::Repetition {
                 expr: Box::new(current),
                 min,
                 max,
+            };
+
+            current = if is_possessive {
+                RegexAst::AtomicGroup(Box::new(rep))
+            } else {
+                rep
             };
         }
 
@@ -243,12 +255,16 @@ impl Parser {
             '$' => Ok(RegexAst::EndAnchor),
             '.' => Ok(RegexAst::CharSet(vec![('\x00', '\x09'), ('\x0B', '\x7F')])),
             '(' => {
-                // Handle group prefixes: (?:...), (?i:...), (?=...), (?!...), (?<=...), (?<!...)
+                let mut is_atomic = false;
                 if self.peek() == Some('?') {
                     self.advance(); // consume '?'
                     match self.peek() {
                         Some(':') => {
                             self.advance(); // non-capturing group (?:...)
+                        }
+                        Some('>') => {
+                            self.advance(); // atomic group (?>...)
+                            is_atomic = true;
                         }
                         Some('=') | Some('!') => {
                             return Err(ParseError::UnsupportedFeature {
@@ -281,7 +297,11 @@ impl Parser {
                         msg: "Unclosed '(' group".into(),
                     });
                 }
-                Ok(inner)
+                if is_atomic {
+                    Ok(RegexAst::AtomicGroup(Box::new(inner)))
+                } else {
+                    Ok(inner)
+                }
             }
             '[' => self.parse_char_class(),
             '\\' => {
@@ -309,7 +329,6 @@ impl Parser {
             })?;
             val = (val << 4) | digit;
         }
-        // Clamp non-ASCII codepoints into safe sentinel range for ASCII-partitioned DFA
         let mapped = if val <= 0x7F { val } else { 0x7F };
         char::from_u32(mapped).ok_or_else(|| ParseError::SyntaxError {
             col,
@@ -382,7 +401,7 @@ impl Parser {
 
             let start_char = self.parse_class_item()?;
             if self.peek() == Some('-') && self.chars.get(self.pos + 1) != Some(&']') {
-                self.advance(); // consume '-'
+                self.advance();
                 let end_char = self.parse_class_item()?;
                 if start_char > end_char {
                     return Err(ParseError::SyntaxError {
@@ -466,6 +485,14 @@ mod tests {
     fn test_basic_nested_quantifier() {
         let ast = parse_regex("^(a+)+$").unwrap();
         assert!(matches!(ast, RegexAst::Concat(_)));
+    }
+
+    #[test]
+    fn test_possessive_and_atomic_groups() {
+        let ast1 = parse_regex("^(a++)+$").unwrap();
+        let ast2 = parse_regex("^(?>a+)+$").unwrap();
+        assert!(matches!(ast1, RegexAst::Concat(_)));
+        assert!(matches!(ast2, RegexAst::Concat(_)));
     }
 
     #[test]

@@ -115,3 +115,34 @@ export const CVE_PRESETS: CvePreset[] = [
     description: 'Catastrophic backtracking on malformed JSDoc multi-line comment blocks.',
   },
 ];
+
+export interface TraceEdge {
+  from: number;
+  to: number;
+}
+
+export interface DfaTraceResult {
+  matched: boolean;
+  visited_states: number[];
+  traversed_edges: TraceEdge[];
+  final_state: number | null;
+  consumed_chars: number;
+  error: string | null;
+}
+
+export interface BacktrackStep {
+  step_index: number;
+  state_id: number;
+  char_index: number;
+  action: 'ENTER' | 'MATCH' | 'BACKTRACK' | 'ACCEPT';
+  stack_depth: number;
+}
+
+export interface BacktrackSimulationResult {
+  matched: boolean;
+  total_steps: number;
+  backtrack_count: number;
+  max_stack_depth: number;
+  truncated: boolean;
+  trace: BacktrackStep[];
+}

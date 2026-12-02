@@ -1,3 +1,4 @@
+use crate::dfa::Dfa;
 use crate::parser::RegexAst;
 use std::collections::{BTreeSet, VecDeque};
 
@@ -105,6 +106,53 @@ impl NfaBuilder {
                 (s, e)
             }
             RegexAst::Repetition { expr, min, max } => self.build_repetition(expr, *min, *max),
+            RegexAst::AtomicGroup(inner) => self.build_atomic_fragment(inner),
+        }
+    }
+
+    /// Determinizes an atomic/possessive sub-expression with maximal-munch exit semantics.
+    fn build_atomic_fragment(&mut self, inner: &RegexAst) -> (StateId, StateId) {
+        let sub_nfa = Nfa::from_ast(inner).to_epsilon_free();
+        if let Ok(sub_dfa) = Dfa::from_nfa(&sub_nfa) {
+            let entry = self.new_state();
+            let exit = self.new_state();
+            let state_map: Vec<StateId> = (0..sub_dfa.states.len())
+                .map(|_| self.new_state())
+                .collect();
+
+            self.add_epsilon(entry, state_map[sub_dfa.start]);
+
+            for (idx, d_state) in sub_dfa.states.iter().enumerate() {
+                let mapped_from = state_map[idx];
+                let mut outgoing_ranges = Vec::new();
+
+                for edge in &d_state.edges {
+                    let mapped_to = state_map[edge.to];
+                    for &(s, e) in &edge.ranges {
+                        self.add_range(mapped_from, mapped_to, s, e);
+                        outgoing_ranges.push((s, e));
+                    }
+                }
+
+                if d_state.is_accept {
+                    if outgoing_ranges.is_empty() {
+                        self.add_epsilon(mapped_from, exit);
+                    } else {
+                        // Maximal-munch: exit only on characters that cannot continue inside the atomic group
+                        let exit_guard = crate::parser::complement_ascii_ranges(&outgoing_ranges);
+                        let guard_state = self.new_state();
+                        self.add_epsilon(mapped_from, exit);
+                        for (s, e) in exit_guard {
+                            self.add_range(mapped_from, guard_state, s, e);
+                        }
+                        self.states[mapped_from].edges.retain(|e| e.to != exit);
+                        self.add_epsilon(guard_state, exit);
+                    }
+                }
+            }
+            (entry, exit)
+        } else {
+            self.build_fragment(inner)
         }
     }
 
@@ -298,6 +346,7 @@ fn detect_anchors(ast: &RegexAst) -> (bool, bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::analyzer::{analyze_nfa, VulnerabilityLevel};
     use crate::parser::parse_regex;
 
     #[test]
@@ -315,5 +364,16 @@ mod tests {
                 assert_ne!(edge.label, TransitionLabel::Epsilon);
             }
         }
+    }
+
+    #[test]
+    fn test_atomic_and_possessive_mitigation_is_safe() {
+        let ast_possessive = parse_regex("^(a++)+$").unwrap();
+        let nfa_possessive = Nfa::from_ast(&ast_possessive).to_epsilon_free();
+        assert_eq!(analyze_nfa(&nfa_possessive).risk_level, VulnerabilityLevel::Safe);
+
+        let ast_atomic = parse_regex("^(?>a+)+$").unwrap();
+        let nfa_atomic = Nfa::from_ast(&ast_atomic).to_epsilon_free();
+        assert_eq!(analyze_nfa(&nfa_atomic).risk_level, VulnerabilityLevel::Safe);
     }
 }
