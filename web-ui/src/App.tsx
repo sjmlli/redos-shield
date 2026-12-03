@@ -160,7 +160,6 @@ export function App() {
                   </section>
                 )}
 
-                <AiAdvisorCard pattern={pattern} report={report} onApplyPattern={setPattern} />
 
                 <EngineMatrixCard pattern={pattern} report={report} />
               </>
@@ -285,6 +284,7 @@ export function App() {
         </Suspense>
       </div>
 
+      <AiAdvisorCard activeTab={activeTab} pattern={pattern} report={report} onApplyPattern={setPattern} />
       <Footer
         isValidSyntax={report.is_valid_syntax}
         riskLevel={report.risk_level}
