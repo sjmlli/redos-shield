@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { analyze_regex, run_dfa_matcher, trace_dfa_execution } from './wasm-pkg/redos_shield_core';
 import type {
   AnalysisReport,
@@ -7,17 +7,37 @@ import type {
   MatcherBenchmarkResult,
 } from './types/analyzer';
 import { Header, type AppTab } from './components/Header';
+import { Footer } from './components/Footer';
 import { RegexEditor } from './components/RegexEditor';
 import { VulnerabilityCard } from './components/VulnerabilityCard';
 import { ExploitBuilder } from './components/ExploitBuilder';
 import { EngineMatrixCard } from './components/EngineMatrixCard';
 import { AiAdvisorCard } from './components/AiAdvisorCard';
-import { BenchmarkPanel } from './components/BenchmarkPanel';
-import { LiveSandboxPanel } from './components/LiveSandboxPanel';
-import { BacktrackDebuggerPanel } from './components/BacktrackDebuggerPanel';
-import { EquivalenceTab } from './components/EquivalenceTab';
-import { ScannerTab } from './components/ScannerTab';
-import { AutomataGraph } from './components/AutomataGraph';
+
+const AutomataGraph = lazy(() =>
+  import('./components/AutomataGraph').then((m) => ({ default: m.AutomataGraph }))
+);
+const BenchmarkPanel = lazy(() =>
+  import('./components/BenchmarkPanel').then((m) => ({ default: m.BenchmarkPanel }))
+);
+const LiveSandboxPanel = lazy(() =>
+  import('./components/LiveSandboxPanel').then((m) => ({ default: m.LiveSandboxPanel }))
+);
+const BacktrackDebuggerPanel = lazy(() =>
+  import('./components/BacktrackDebuggerPanel').then((m) => ({ default: m.BacktrackDebuggerPanel }))
+);
+const EquivalenceTab = lazy(() =>
+  import('./components/EquivalenceTab').then((m) => ({ default: m.EquivalenceTab }))
+);
+const ScannerTab = lazy(() =>
+  import('./components/ScannerTab').then((m) => ({ default: m.ScannerTab }))
+);
+
+const ChunkFallback = () => (
+  <div className="border border-[var(--border-strong)] bg-[var(--bg-surface)] p-6 font-mono text-xs text-[var(--text-muted)]">
+    LOADING MODULE...
+  </div>
+);
 
 export function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('analyzer');
@@ -77,7 +97,6 @@ export function App() {
         onSelectTab={setActiveTab}
         theme={theme}
         onToggleTheme={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
-
       />
 
       {activeTab === 'analyzer' && (
@@ -138,18 +157,20 @@ export function App() {
           </div>
 
           <div className="lg:col-span-7 sticky top-6">
-            <AutomataGraph
-              nfaNodes={report.nfa_nodes}
-              nfaEdges={report.nfa_edges}
-              dfaNodes={report.dfa_nodes}
-              dfaEdges={report.dfa_edges}
-              productNodes={report.product_nodes}
-              productEdges={report.product_edges}
-              theme={theme}
-              dfaTrace={null}
-              traceEnabled={false}
-              activeBacktrackStep={null}
-            />
+            <Suspense fallback={<ChunkFallback />}>
+              <AutomataGraph
+                nfaNodes={report.nfa_nodes}
+                nfaEdges={report.nfa_edges}
+                dfaNodes={report.dfa_nodes}
+                dfaEdges={report.dfa_edges}
+                productNodes={report.product_nodes}
+                productEdges={report.product_edges}
+                theme={theme}
+                dfaTrace={null}
+                traceEnabled={false}
+                activeBacktrackStep={null}
+              />
+            </Suspense>
           </div>
         </main>
       )}
@@ -165,7 +186,7 @@ export function App() {
             />
 
             {report.is_valid_syntax && (
-              <>
+              <Suspense fallback={<ChunkFallback />}>
                 <LiveSandboxPanel
                   testInput={sandboxInput}
                   onTestInputChange={(val) => {
@@ -200,46 +221,63 @@ export function App() {
                   repeatCount={repeatCount}
                   runDfaMatcher={handleRunDfaMatcher}
                 />
-              </>
+              </Suspense>
             )}
           </div>
 
           <div className="lg:col-span-7 sticky top-6">
-            <AutomataGraph
-              nfaNodes={report.nfa_nodes}
-              nfaEdges={report.nfa_edges}
-              dfaNodes={report.dfa_nodes}
-              dfaEdges={report.dfa_edges}
-              productNodes={report.product_nodes}
-              productEdges={report.product_edges}
-              theme={theme}
-              dfaTrace={dfaTrace}
-              traceEnabled={traceEnabled}
-              activeBacktrackStep={activeBacktrackStep}
-            />
+            <Suspense fallback={<ChunkFallback />}>
+              <AutomataGraph
+                nfaNodes={report.nfa_nodes}
+                nfaEdges={report.nfa_edges}
+                dfaNodes={report.dfa_nodes}
+                dfaEdges={report.dfa_edges}
+                productNodes={report.product_nodes}
+                productEdges={report.product_edges}
+                theme={theme}
+                dfaTrace={dfaTrace}
+                traceEnabled={traceEnabled}
+                activeBacktrackStep={activeBacktrackStep}
+              />
+            </Suspense>
           </div>
         </main>
       )}
 
       {activeTab === 'equivalence' && (
-        <EquivalenceTab
-          initialPattern={pattern}
-          sanitizedPattern={report.sanitized_regex}
-          onLoadIntoAnalyzer={(pat) => {
-            setPattern(pat);
-            setActiveTab('analyzer');
-          }}
-        />
+        <div className="flex-1">
+          <Suspense fallback={<div className="max-w-[1440px] mx-auto px-6 py-6"><ChunkFallback /></div>}>
+            <EquivalenceTab
+              initialPattern={pattern}
+              sanitizedPattern={report.sanitized_regex}
+              onLoadIntoAnalyzer={(pat) => {
+                setPattern(pat);
+                setActiveTab('analyzer');
+              }}
+            />
+          </Suspense>
+        </div>
       )}
 
       {activeTab === 'scanner' && (
-        <ScannerTab
-          onSelectPattern={(pat) => {
-            setPattern(pat);
-            setActiveTab('analyzer');
-          }}
-        />
+        <div className="flex-1">
+          <Suspense fallback={<div className="max-w-[1440px] mx-auto px-6 py-6"><ChunkFallback /></div>}>
+            <ScannerTab
+              onSelectPattern={(pat) => {
+                setPattern(pat);
+                setActiveTab('analyzer');
+              }}
+            />
+          </Suspense>
+        </div>
       )}
+
+      <Footer
+        isValidSyntax={report.is_valid_syntax}
+        riskLevel={report.risk_level}
+        nfaStates={report.nfa_nodes.length}
+        dfaStates={report.dfa_nodes.length}
+      />
     </div>
   );
 }
