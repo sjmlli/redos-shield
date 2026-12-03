@@ -84,33 +84,35 @@ redos-shield/
     └── build-wasm.sh             # 🛠️ wasm-pack compilation pipeline
 
 ```
+## 🚀 Getting Started & Local Development
 
+### Prerequisites
+* [Rust Toolchain](https://www.rust-lang.org/tools/install) (`rustc` & `cargo`)
+* [wasm-pack](https://rustwasm.github.io/wasm-pack/installer/)
+* [Node.js](https://nodejs.org/) (v18+) & `npm`
 
-🚀 Getting Started & Local Development
-Prerequisites
-Rust Toolchain (rustc & cargo)
-
-wasm-pack
-
-Node.js (v18+) & npm
-
-1. Run Unit & CVE Corpus Tests
-```
+### 1. Run Unit & CVE Corpus Tests
+```bash
 cd core-engine
 cargo test --test cve_corpus
 cargo test
 cargo clippy -- -D warnings
 ```
-2. Compile Rust Core to WebAssembly
-```
+
+### 2. Compile Rust Core to WebAssembly
+```bash
 cd ..
 ./scripts/build-wasm.sh
 ```
-3. Launch Web UI Workbench
-```
+
+### 3. Launch Web UI Workbench
+```bash
 cd web-ui
 npm install
 npm run dev
 ```
-🛡️ License
-Distributed under the MIT License. See LICENSE for more information.
+
+---
+
+## 🛡️ License
+Distributed under the MIT License. See [LICENSE](./LICENSE) for more information.
