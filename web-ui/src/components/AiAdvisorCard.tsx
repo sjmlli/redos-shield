@@ -8,6 +8,8 @@ interface AiAdvisorCardProps {
 }
 
 type Provider = 'local-heuristic' | 'gemini' | 'ollama';
+type OutputLang = 'en' | 'fa';
+type ActionMode = 'explain' | 'refactor' | 'tests';
 
 export const AiAdvisorCard: React.FC<AiAdvisorCardProps> = ({
   pattern,
@@ -15,6 +17,7 @@ export const AiAdvisorCard: React.FC<AiAdvisorCardProps> = ({
   onApplyPattern,
 }) => {
   const [provider, setProvider] = useState<Provider>('local-heuristic');
+  const [outLang, setOutLang] = useState<OutputLang>('en');
   const [apiKey, setApiKey] = useState<string>(() => localStorage.getItem('redos-shield-gemini-key') ?? '');
   const [ollamaUrl, setOllamaUrl] = useState<string>('http://localhost:11434');
   const [ollamaModel, setOllamaModel] = useState<string>('llama3.2');
@@ -23,36 +26,112 @@ export const AiAdvisorCard: React.FC<AiAdvisorCardProps> = ({
   const [aiResponse, setAiResponse] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const buildLocalSummary = () => {
+  const buildLocalSummary = (mode: ActionMode) => {
+    const fix = report.sanitized_regex ?? pattern;
+    const sampleValid = report.valid_samples?.[0] ?? 'abc';
+    const sampleExploit = report.full_exploit_string || 'aaaaaaaaaaaaaaaaaaaaaaaa!';
+
+    if (mode === 'tests') {
+      if (outLang === 'fa') {
+        return [
+          `// تست‌های واحد (Unit Tests) تولید شده برای الگوی /${pattern}/:`,
+          `describe('Regex Security & Regression Suite', () => {`,
+          `  const re = new RegExp(${JSON.stringify(fix)});`,
+          `  test('پذیرش ورودی معتبر (Valid Match)', () => {`,
+          `    expect(re.test(${JSON.stringify(sampleValid)})).toBe(true);`,
+          `  });`,
+          `  test('مقاومت در برابر حمله ReDoS در کمتر از 50ms', () => {`,
+          `    const t0 = performance.now();`,
+          `    re.test(${JSON.stringify(sampleExploit)});`,
+          `    expect(performance.now() - t0).toBeLessThan(50);`,
+          `  });`,
+          `});`,
+        ].join('\n');
+      }
+      return [
+        `// Generated Jest / Vitest Security & Regression Suite for /${pattern}/:`,
+        `describe('Regex Security & Regression Suite', () => {`,
+        `  const re = new RegExp(${JSON.stringify(fix)});`,
+        `  test('accepts valid language sample', () => {`,
+        `    expect(re.test(${JSON.stringify(sampleValid)})).toBe(true);`,
+        `  });`,
+        `  test('executes adversarial witness in < 50ms', () => {`,
+        `    const t0 = performance.now();`,
+        `    re.test(${JSON.stringify(sampleExploit)});`,
+        `    expect(performance.now() - t0).toBeLessThan(50);`,
+        `  });`,
+        `});`,
+      ].join('\n');
+    }
+
+    if (mode === 'refactor') {
+      if (outLang === 'fa') {
+        return report.risk_level === 'Safe'
+          ? `• عبارت /${pattern}/ هم‌اکنون خطی O(n) و بهینه است و نیازی به بازنویسی ندارد.`
+          : `• عبارت آسیب‌پذیر: /${pattern}/ (${report.complexity_notation})\n• جایگزین قطعی و خطی O(n): /${fix}/\n• نکته: این عبارت دقیقاً همان زبان قبلی را می‌پذیرد اما بدون هیچ‌گونه Backtracking اجرا می‌شود.`;
+      }
+      return report.risk_level === 'Safe'
+        ? `• /${pattern}/ is already deterministic O(n) and requires no refactoring.`
+        : `• Vulnerable Pattern: /${pattern}/ (${report.complexity_notation})\n• Deterministic O(n) Rewrite: /${fix}/\n• Note: Preserves exact language equivalence while eliminating catastrophic backtracking.`;
+    }
+
+    // Default: explain
+    if (outLang === 'fa') {
+      if (report.risk_level === 'Safe') {
+        return [
+          `• وضعیت اتوماتا: عبارت /${pattern}/ در اتوماتای حاصل‌ضرب M² هیچ حلقه مبهم یا هم‌پوشانی ندارد.`,
+          `• رفتار اجرایی: هر کاراکتر در زمان ثابت O(1) پردازش می‌شود و کل رشته در زمان خطی O(n) در تمام موتورها (JS, Python, Rust, Go) اجرا می‌گردد.`,
+          `• توصیه: ساختار فعلی کاملاً امن است و نیازی به تغییر ندارد.`,
+        ].join('\n');
+      }
+      return [
+        `• ریشه آسیب‌پذیری (${report.complexity_notation}): چندین مسیر هم‌پوشان در گراف NFA روی زیررشته "${report.exploit_pump || 'a'}" وجود دارد. هنگام عدم تطبیق در انتهای رشته ("${report.exploit_suffix || '!'}")، ماشین مجازی مجبور به بررسی ${report.risk_level === 'Exponential' ? '2^n' : `n^${report.polynomial_degree}`} مسیر تکراری می‌شود.`,
+        `• راه‌حل قطعی: استفاده از عبارت بازنویسی‌شده خطی: ${fix}`,
+        `• دفاع در عمق: در صورت امکان از موتورهای بدون Backtracking مثل Rust regex یا Google RE2 استفاده کنید.`,
+      ].join('\n');
+    }
+
     if (report.risk_level === 'Safe') {
       return [
-        `• Automata Verdict: The expression /${pattern}/ compiles into a product automaton M² with no ambiguous cycles.`,
-        `• Runtime Behavior: Every character advances the DFA deterministically in O(1) per symbol, yielding guaranteed O(n) linear execution across V8, Python, Rust, and Go.`,
+        `• Automata Verdict: /${pattern}/ compiles into a product automaton M² with zero ambiguous cycles.`,
+        `• Runtime Behavior: Advances deterministically in O(1) per symbol, guaranteeing O(n) linear execution across V8, Python, Rust, and Go.`,
         `• Recommendation: No structural rewrite needed.`,
       ].join('\n');
     }
 
-    const fix = report.sanitized_regex ?? 'Use atomic groups (?>...) or possessive quantifiers (*+, ++) to prevent backtracking.';
     return [
-      `• Root Cause (${report.complexity_notation}): Multiple overlapping paths in the ε-free NFA consume the exact same prefix ("${report.exploit_pump || 'a'}"), causing the backtracking VM to explore ${report.risk_level === 'Exponential' ? '2^n' : `n^${report.polynomial_degree}`} redundant branches when matching fails near "${report.exploit_suffix || '!'}".`,
-      `• Deterministic Fix: Replace the ambiguous repetition with its minimized DFA equivalent: ${fix}`,
-      `• Defense-in-Depth: If your runtime supports non-backtracking engines (such as Rust's regex crate or Google RE2), prefer them for untrusted user inputs.`,
+      `• Root Cause (${report.complexity_notation}): Overlapping paths in the NFA consume "${report.exploit_pump || 'a'}", forcing the backtracking VM to explore ${report.risk_level === 'Exponential' ? '2^n' : `n^${report.polynomial_degree}`} redundant branches before failing at "${report.exploit_suffix || '!'}".`,
+      `• Deterministic Fix: Replace with minimized DFA equivalent: ${fix}`,
+      `• Defense-in-Depth: Prefer non-backtracking engines (Rust regex / Google RE2) for untrusted inputs.`,
     ].join('\n');
   };
 
-  const handleAskAi = async () => {
+  const handleAction = async (mode: ActionMode) => {
     setErrorMsg(null);
     if (provider === 'local-heuristic') {
-      setAiResponse(buildLocalSummary());
+      setAiResponse(buildLocalSummary(mode));
       return;
     }
 
     setLoading(true);
+    const langInstruction =
+      outLang === 'fa'
+        ? 'Respond in clear technical Persian (فارسی), keeping regex patterns, code snippets, and Big-O notations in English.'
+        : 'Respond concisely in technical English.';
+
+    const taskInstruction =
+      mode === 'explain'
+        ? 'Explain the root cause of backtracking ambiguity (or why it is safe) in 3 concise bullet points.'
+        : mode === 'refactor'
+        ? 'Provide the cleanest human-readable O(n) refactored regex and explain why it is equivalent.'
+        : 'Generate a concise Jest/Vitest unit test suite covering valid inputs and ReDoS timeout protection.';
+
     const prompt = [
       `You are a formal automata and application security expert.`,
-      `Analyze this regular expression: /${pattern}/`,
-      `Static analysis result from Rust M² Product Automaton: Risk=${report.risk_level}, Complexity=${report.complexity_notation}, Deterministic Rewrite=${report.sanitized_regex ?? 'N/A'}, Witness Pump=${JSON.stringify(report.exploit_pump)}.`,
-      `Provide a concise 3-bullet explanation: (1) Why catastrophic backtracking occurs here, (2) A clean human-readable refactored regex, and (3) Runtime mitigation advice.`,
+      `Pattern: /${pattern}/`,
+      `Rust M² Analysis: Risk=${report.risk_level}, Complexity=${report.complexity_notation}, Deterministic Rewrite=${report.sanitized_regex ?? 'N/A'}, Pump=${JSON.stringify(report.exploit_pump)}.`,
+      taskInstruction,
+      langInstruction,
     ].join('\n');
 
     try {
@@ -75,23 +154,16 @@ export const AiAdvisorCard: React.FC<AiAdvisorCardProps> = ({
           throw new Error(`Gemini API HTTP ${res.status}: ${await res.text()}`);
         }
         const data = await res.json();
-        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-        setAiResponse(text || 'No response returned by Gemini.');
-      } else if (provider === 'ollama') {
+        setAiResponse(data?.candidates?.[0]?.content?.parts?.[0]?.text || 'No response.');
+      } else {
         const res = await fetch(`${ollamaUrl.replace(/\/$/, '')}/api/generate`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            model: ollamaModel,
-            prompt,
-            stream: false,
-          }),
+          body: JSON.stringify({ model: ollamaModel, prompt, stream: false }),
         });
-        if (!res.ok) {
-          throw new Error(`Ollama HTTP ${res.status}`);
-        }
+        if (!res.ok) throw new Error(`Ollama HTTP ${res.status}`);
         const data = await res.json();
-        setAiResponse(data?.response || 'No response returned by Ollama.');
+        setAiResponse(data?.response || 'No response.');
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
@@ -101,23 +173,49 @@ export const AiAdvisorCard: React.FC<AiAdvisorCardProps> = ({
   };
 
   return (
-    <section className="bg-[var(--bg-surface)] border border-[var(--border-strong)]" dir="ltr">
-      <div className="border-b border-[var(--border-strong)] px-4 py-2 bg-[var(--bg-subtle)] flex items-center justify-between">
+    <section className="bg-[var(--bg-surface)] border border-[var(--border-strong)]">
+      <div className="border-b border-[var(--border-strong)] px-4 py-2 bg-[var(--bg-subtle)] flex items-center justify-between gap-2">
         <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-[var(--text-primary)]">
-          AI SECURITY ADVISOR &amp; REMEDIATION EXPLAINER
+          AI SECURITY ADVISOR
         </span>
-        <button
-          onClick={() => setShowSettings((s) => !s)}
-          className="text-[10px] font-mono underline text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-        >
-          {showSettings ? 'HIDE SETTINGS' : 'LLM SETTINGS'}
-        </button>
+
+        <div className="flex items-center gap-2 font-mono text-[10px]">
+          <div className="flex border border-[var(--border-strong)] bg-[var(--bg-surface)]">
+            <button
+              onClick={() => setOutLang('en')}
+              className={`px-1.5 py-0.5 cursor-pointer ${
+                outLang === 'en'
+                  ? 'bg-[var(--accent-inv-bg)] text-[var(--accent-inv-fg)] font-bold'
+                  : 'text-[var(--text-muted)]'
+              }`}
+            >
+              EN
+            </button>
+            <button
+              onClick={() => setOutLang('fa')}
+              className={`px-1.5 py-0.5 border-l border-[var(--border-strong)] cursor-pointer ${
+                outLang === 'fa'
+                  ? 'bg-[var(--accent-inv-bg)] text-[var(--accent-inv-fg)] font-bold'
+                  : 'text-[var(--text-muted)]'
+              }`}
+            >
+              فارسی
+            </button>
+          </div>
+
+          <button
+            onClick={() => setShowSettings((s) => !s)}
+            className="underline text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+          >
+            {showSettings ? 'CLOSE' : 'MODEL'}
+          </button>
+        </div>
       </div>
 
       <div className="p-4 space-y-3 font-mono text-xs">
         {showSettings && (
           <div className="p-3 border border-[var(--border-strong)] bg-[var(--bg-inset)] space-y-2.5">
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-1.5">
               {(['local-heuristic', 'gemini', 'ollama'] as Provider[]).map((p) => (
                 <button
                   key={p}
@@ -128,11 +226,7 @@ export const AiAdvisorCard: React.FC<AiAdvisorCardProps> = ({
                       : 'bg-[var(--bg-surface)] text-[var(--text-primary)]'
                   }`}
                 >
-                  {p === 'local-heuristic'
-                    ? 'OFFLINE ENGINE (FREE)'
-                    : p === 'gemini'
-                    ? 'GEMINI API'
-                    : 'LOCAL OLLAMA'}
+                  {p === 'local-heuristic' ? 'OFFLINE (FREE)' : p === 'gemini' ? 'GEMINI API' : 'LOCAL OLLAMA'}
                 </button>
               ))}
             </div>
@@ -142,7 +236,7 @@ export const AiAdvisorCard: React.FC<AiAdvisorCardProps> = ({
                 type="password"
                 value={apiKey}
                 onChange={(e) => setApiKey(e.target.value)}
-                placeholder="Paste your Gemini API Key (stored locally in browser)..."
+                placeholder="Gemini API Key..."
                 className="w-full px-2.5 py-1.5 text-xs bg-[var(--bg-surface)] border border-[var(--border-strong)] focus:outline-none"
               />
             )}
@@ -153,14 +247,12 @@ export const AiAdvisorCard: React.FC<AiAdvisorCardProps> = ({
                   type="text"
                   value={ollamaUrl}
                   onChange={(e) => setOllamaUrl(e.target.value)}
-                  placeholder="http://localhost:11434"
                   className="px-2.5 py-1.5 text-xs bg-[var(--bg-surface)] border border-[var(--border-strong)] focus:outline-none"
                 />
                 <input
                   type="text"
                   value={ollamaModel}
                   onChange={(e) => setOllamaModel(e.target.value)}
-                  placeholder="llama3.2"
                   className="px-2.5 py-1.5 text-xs bg-[var(--bg-surface)] border border-[var(--border-strong)] focus:outline-none"
                 />
               </div>
@@ -168,27 +260,36 @@ export const AiAdvisorCard: React.FC<AiAdvisorCardProps> = ({
           </div>
         )}
 
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] text-[var(--text-muted)]">
-            Provider: <strong className="text-[var(--text-primary)]">{provider.toUpperCase()}</strong>
-          </span>
-          <div className="flex items-center gap-2">
-            {report.sanitized_regex && report.risk_level !== 'Safe' && (
-              <button
-                onClick={() => onApplyPattern(report.sanitized_regex!)}
-                className="px-2.5 py-1 text-[11px] border border-[var(--border-strong)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-inset)] cursor-pointer"
-              >
-                APPLY SAFE REWRITE
-              </button>
-            )}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            onClick={() => handleAction('explain')}
+            disabled={loading}
+            className="px-2.5 py-1 text-[11px] font-bold border border-[var(--border-strong)] bg-[var(--accent-inv-bg)] text-[var(--accent-inv-fg)] cursor-pointer disabled:opacity-50"
+          >
+            {loading ? 'WORKING...' : 'EXPLAIN CAUSE'}
+          </button>
+          <button
+            onClick={() => handleAction('refactor')}
+            disabled={loading}
+            className="px-2.5 py-1 text-[11px] border border-[var(--border-strong)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-inset)] cursor-pointer disabled:opacity-50"
+          >
+            CLEAN REWRITE
+          </button>
+          <button
+            onClick={() => handleAction('tests')}
+            disabled={loading}
+            className="px-2.5 py-1 text-[11px] border border-[var(--border-strong)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-inset)] cursor-pointer disabled:opacity-50"
+          >
+            UNIT TESTS
+          </button>
+          {report.sanitized_regex && report.risk_level !== 'Safe' && (
             <button
-              onClick={handleAskAi}
-              disabled={loading}
-              className="px-3 py-1 text-[11px] font-bold border border-[var(--border-strong)] bg-[var(--accent-inv-bg)] text-[var(--accent-inv-fg)] cursor-pointer disabled:opacity-50"
+              onClick={() => onApplyPattern(report.sanitized_regex!)}
+              className="ml-auto px-2 py-1 text-[10px] underline text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
             >
-              {loading ? 'ANALYZING...' : 'EXPLAIN & REMEDIATE'}
+              Apply Fix →
             </button>
-          </div>
+          )}
         </div>
 
         {errorMsg && (
@@ -198,7 +299,12 @@ export const AiAdvisorCard: React.FC<AiAdvisorCardProps> = ({
         )}
 
         {aiResponse && (
-          <pre className="p-3 border border-[var(--border-strong)] bg-[var(--bg-inset)] text-[var(--text-primary)] whitespace-pre-wrap leading-relaxed text-[11px]">
+          <pre
+            dir={outLang === 'fa' ? 'rtl' : 'ltr'}
+            className={`p-3 border border-[var(--border-strong)] bg-[var(--bg-inset)] text-[var(--text-primary)] whitespace-pre-wrap leading-relaxed text-xs ${
+              outLang === 'fa' ? 'font-sans text-right' : 'font-mono text-left'
+            }`}
+          >
             {aiResponse}
           </pre>
         )}

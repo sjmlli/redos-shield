@@ -1,81 +1,270 @@
-import React, { useState } from 'react';
-import { BatchScannerModal } from './BatchScannerModal';
+import React, { useMemo, useRef, useState } from 'react';
+import { analyze_regex } from '../wasm-pkg/redos_shield_core';
+import type { AnalysisReport } from '../types/analyzer';
 
 interface ScannerTabProps {
   onSelectPattern: (pat: string) => void;
 }
 
-const CLI_USAGE_SNIPPET = `# 1. Build the standalone Rust CLI binary
-cargo build --release -p redos-shield-cli
+interface ScannedItem {
+  id: string;
+  line: number;
+  pattern: string;
+  report: AnalysisReport;
+}
 
-# 2. Scan an entire codebase directory with colored terminal output
-./target/release/redos-shield-cli ./src
+const SAMPLE_SOURCE = `// Sample authentication & routing validation file
+const emailRegex = /^([a-zA-Z0-9]+)*@gmail\\.com$/;
+const slugRegex = /^[a-z0-9_-]{3,16}$/;
+const trimSpace = /^\s+|\s+$/;
+const nestedPlus = new RegExp("^(a+)+$");
+const safeHex = /^#[0-9a-fA-F]{6}$/;
+const polyChain = /^a*a*a*b$/;
+`;
 
-# 3. Export SARIF 2.1.0 report & fail CI pipeline on ReDoS vulnerabilities
-./target/release/redos-shield-cli ./src --sarif --fail-on-vuln > redos-results.sarif.json`;
+function extractRegexPatterns(code: string): Array<{ line: number; pattern: string }> {
+  const results: Array<{ line: number; pattern: string }> = [];
+  const seen = new Set<string>();
+  const lines = code.split(/\r?\n/);
 
-const GITHUB_ACTION_SNIPPET = `name: ReDoS-Shield Static Security Gate
-on: [push, pull_request]
-jobs:
-  redos-audit:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: cargo build --release -p redos-shield-cli
-      - run: ./target/release/redos-shield-cli ./src --sarif --fail-on-vuln > redos.sarif
-      - uses: github/codeql-action/upload-sarif@v3
-        if: always()
-        with:
-          sarif_file: redos.sarif`;
+  const literalRegex = /(?:^|[=(:,\[!&|?]\s*)\/((?:\\.|[^\\/\r\n])+)\/[gimsuy]*/g;
+  const ctorRegex = /(?:new\s+RegExp|RegExp|re\.compile|regexp\.MustCompile)\s*\(\s*r?(["'\`])((?:\\.|[^\\])*?)\1/g;
+
+  lines.forEach((lineText, idx) => {
+    const trimmed = lineText.trim();
+    if (trimmed.startsWith('//') || trimmed.startsWith('#') || trimmed.startsWith('/*')) return;
+
+    let match: RegExpExecArray | null;
+    literalRegex.lastIndex = 0;
+    while ((match = literalRegex.exec(lineText)) !== null) {
+      const pat = match[1];
+      if (pat && !seen.has(`${idx + 1}:${pat}`)) {
+        seen.add(`${idx + 1}:${pat}`);
+        results.push({ line: idx + 1, pattern: pat });
+      }
+    }
+
+    ctorRegex.lastIndex = 0;
+    while ((match = ctorRegex.exec(lineText)) !== null) {
+      let pat = match[2];
+      if (!lineText.includes('r"') && !lineText.includes("r'")) {
+        pat = pat.replace(/\\\\/g, '\\');
+      }
+      if (pat && !seen.has(`${idx + 1}:${pat}`)) {
+        seen.add(`${idx + 1}:${pat}`);
+        results.push({ line: idx + 1, pattern: pat });
+      }
+    }
+  });
+
+  return results;
+}
 
 export const ScannerTab: React.FC<ScannerTabProps> = ({ onSelectPattern }) => {
-  const [modalOpen, setModalOpen] = useState<boolean>(true);
+  const [sourceCode, setSourceCode] = useState<string>(SAMPLE_SOURCE);
+  const [fileName, setFileName] = useState<string>('auth-validators.ts');
+  const [showCliGuide, setShowCliGuide] = useState<boolean>(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const scannedItems: ScannedItem[] = useMemo(() => {
+    const extracted = extractRegexPatterns(sourceCode);
+    const items: ScannedItem[] = [];
+
+    extracted.forEach((entry, idx) => {
+      const report = analyze_regex(entry.pattern) as AnalysisReport;
+      if (report.is_valid_syntax) {
+        items.push({
+          id: `${idx}-${entry.line}`,
+          line: entry.line,
+          pattern: entry.pattern,
+          report,
+        });
+      }
+    });
+
+    const rank = { Exponential: 0, Polynomial: 1, Safe: 2 };
+    return items.sort((a, b) => rank[a.report.risk_level] - rank[b.report.risk_level]);
+  }, [sourceCode]);
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setFileName(file.name);
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      if (typeof ev.target?.result === 'string') setSourceCode(ev.target.result);
+    };
+    reader.readAsText(file);
+  };
+
+  const handleExportBatchSarif = () => {
+    const vulns = scannedItems.filter((i) => i.report.risk_level !== 'Safe');
+    const sarif = {
+      $schema: 'https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json',
+      version: '2.1.0',
+      runs: [
+        {
+          tool: { driver: { name: 'ReDoS-Shield', version: '1.0.0' } },
+          results: vulns.map((v) => ({
+            ruleId: v.report.risk_level === 'Exponential' ? 'REDOS-001' : 'REDOS-002',
+            level: v.report.risk_level === 'Exponential' ? 'error' : 'warning',
+            message: {
+              text: `Pattern /${v.pattern}/ exhibits ${v.report.complexity_notation}. Suggested rewrite: ${v.report.sanitized_regex ?? 'N/A'}`,
+            },
+            locations: [{ physicalLocation: { artifactLocation: { uri: fileName }, region: { startLine: v.line, startColumn: 1 } } }],
+          })),
+        },
+      ],
+    };
+
+    const blob = new Blob([JSON.stringify(sarif, null, 2)], { type: 'application/sarif+json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${fileName}.redos.sarif.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const expCount = scannedItems.filter((i) => i.report.risk_level === 'Exponential').length;
+  const polyCount = scannedItems.filter((i) => i.report.risk_level === 'Polynomial').length;
 
   return (
-    <div className="max-w-[1440px] w-full mx-auto px-6 py-6 space-y-6" dir="ltr">
-      <div className="bg-[var(--bg-surface)] border border-[var(--border-strong)] p-5 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xs font-mono font-bold uppercase tracking-wider text-[var(--text-primary)]">
-            SOURCE CODE &amp; CI/CD STATIC SCANNER
-          </h2>
-          <p className="text-xs font-mono text-[var(--text-muted)] mt-1">
-            Scan files directly in your browser via WebAssembly or integrate the native Rust CLI into GitHub Actions.
-          </p>
-        </div>
+    <div className="max-w-[1440px] w-full mx-auto px-6 py-6 space-y-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left: Source Input */}
+        <section className="lg:col-span-5 bg-[var(--bg-surface)] border border-[var(--border-strong)] flex flex-col">
+          <div className="border-b border-[var(--border-strong)] px-4 py-2 bg-[var(--bg-subtle)] flex items-center justify-between">
+            <span className="text-[11px] font-mono font-semibold uppercase tracking-wider">
+              SOURCE INPUT ({fileName})
+            </span>
+            <div>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".js,.ts,.jsx,.tsx,.py,.go,.java,.rs,.txt"
+                onChange={handleFileUpload}
+                className="hidden"
+              />
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                className="px-2.5 py-0.5 text-[11px] font-mono border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-inset)] cursor-pointer"
+              >
+                UPLOAD FILE
+              </button>
+            </div>
+          </div>
 
+          <textarea
+            value={sourceCode}
+            onChange={(e) => setSourceCode(e.target.value)}
+            spellCheck={false}
+            rows={18}
+            placeholder="Paste source code (JS, TS, Python, Go, Java, Rust)..."
+            className="w-full p-4 font-mono text-xs bg-[var(--bg-inset)] text-[var(--text-primary)] focus:outline-none resize-y leading-relaxed"
+          />
+        </section>
+
+        {/* Right: Findings Table */}
+        <section className="lg:col-span-7 bg-[var(--bg-surface)] border border-[var(--border-strong)]">
+          <div className="border-b border-[var(--border-strong)] px-4 py-2 bg-[var(--bg-subtle)] flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
+            <div className="flex items-center gap-3">
+              <span className="font-semibold">EXTRACTED: {scannedItems.length}</span>
+              <span className="text-[#991B1B] dark:text-[#FCA5A5] font-bold">CRITICAL: {expCount}</span>
+              <span className="text-[#92400E] dark:text-[#FCD34D] font-bold">POLYNOMIAL: {polyCount}</span>
+            </div>
+
+            <button
+              onClick={handleExportBatchSarif}
+              className="px-2.5 py-1 text-[11px] font-bold border border-[var(--border-strong)] bg-[var(--accent-inv-bg)] text-[var(--accent-inv-fg)] cursor-pointer"
+            >
+              EXPORT SARIF 2.1
+            </button>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse font-mono text-xs">
+              <thead>
+                <tr className="border-b border-[var(--border-strong)] bg-[var(--bg-inset)] text-[10px] text-[var(--text-muted)] uppercase">
+                  <th className="py-2 px-3">Line</th>
+                  <th className="py-2 px-3">Classification</th>
+                  <th className="py-2 px-3">Pattern &amp; Safe Rewrite</th>
+                  <th className="py-2 px-3 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-muted)]">
+                {scannedItems.map((item) => {
+                  const isExp = item.report.risk_level === 'Exponential';
+                  const isPoly = item.report.risk_level === 'Polynomial';
+                  return (
+                    <tr key={item.id} className="hover:bg-[var(--bg-subtle)]">
+                      <td className="py-2.5 px-3 text-[var(--text-muted)]">L{item.line}</td>
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <span
+                          className={`px-1.5 py-0.5 text-[10px] font-bold border ${
+                            isExp
+                              ? 'bg-[#FEF2F2] dark:bg-[#7F1D1D]/50 text-[#991B1B] dark:text-[#FCA5A5] border-[#DC2626]'
+                              : isPoly
+                              ? 'bg-[#FFFBEB] dark:bg-[#78350F]/50 text-[#92400E] dark:text-[#FCD34D] border-[#D97706]'
+                              : 'bg-[#ECFDF5] dark:bg-[#064E3B]/50 text-[#065F46] dark:text-[#6EE7B7] border-[#059669]'
+                          }`}
+                        >
+                          {item.report.complexity_notation}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 space-y-1">
+                        <div className="font-semibold text-[var(--text-primary)] break-all">/{item.pattern}/</div>
+                        {item.report.sanitized_regex && item.report.risk_level !== 'Safe' && (
+                          <div className="text-[11px] text-[#059669] dark:text-[#6EE7B7]">
+                            Rewrite: {item.report.sanitized_regex}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                        <button
+                          onClick={() => onSelectPattern(item.pattern)}
+                          className="px-2 py-1 text-[11px] border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-inset)] cursor-pointer"
+                        >
+                          INSPECT →
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      {/* Collapsible CI/CD CLI Integration Section */}
+      <div className="bg-[var(--bg-surface)] border border-[var(--border-strong)]">
         <button
-          onClick={() => setModalOpen(true)}
-          className="px-4 py-2 text-xs font-mono font-bold border border-[var(--border-strong)] bg-[var(--accent-inv-bg)] text-[var(--accent-inv-fg)] cursor-pointer"
+          onClick={() => setShowCliGuide((prev) => !prev)}
+          className="w-full px-4 py-2.5 bg-[var(--bg-subtle)] flex items-center justify-between text-xs font-mono font-semibold cursor-pointer"
         >
-          OPEN BROWSER CODE SCANNER
+          <span>CI/CD &amp; NATIVE RUST CLI INTEGRATION</span>
+          <span>{showCliGuide ? 'HIDE ▲' : 'SHOW COMMANDS ▼'}</span>
         </button>
-      </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <section className="bg-[var(--bg-surface)] border border-[var(--border-strong)]">
-          <div className="border-b border-[var(--border-strong)] px-4 py-2 bg-[var(--bg-subtle)] text-[11px] font-mono font-semibold uppercase">
-            NATIVE RUST CLI USAGE (TERMINAL)
+        {showCliGuide && (
+          <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-4 font-mono text-xs border-t border-[var(--border-strong)]">
+            <pre className="p-3 bg-[var(--bg-inset)] border border-[var(--border-muted)] overflow-x-auto">
+{`# Build & run native CLI scanner
+cargo build --release -p redos-shield-cli
+./target/release/redos-shield-cli ./src --sarif --fail-on-vuln > redos.sarif`}
+            </pre>
+            <pre className="p-3 bg-[var(--bg-inset)] border border-[var(--border-muted)] overflow-x-auto">
+{`# GitHub Actions Step
+- run: ./target/release/redos-shield-cli ./src --sarif --fail-on-vuln > redos.sarif
+- uses: github/codeql-action/upload-sarif@v3
+  with: { sarif_file: redos.sarif }`}
+            </pre>
           </div>
-          <pre className="p-4 text-xs font-mono bg-[var(--bg-inset)] text-[var(--text-primary)] overflow-x-auto leading-relaxed">
-            {CLI_USAGE_SNIPPET}
-          </pre>
-        </section>
-
-        <section className="bg-[var(--bg-surface)] border border-[var(--border-strong)]">
-          <div className="border-b border-[var(--border-strong)] px-4 py-2 bg-[var(--bg-subtle)] text-[11px] font-mono font-semibold uppercase">
-            GITHUB ACTIONS CI/CD GATE (SARIF 2.1.0)
-          </div>
-          <pre className="p-4 text-xs font-mono bg-[var(--bg-inset)] text-[var(--text-primary)] overflow-x-auto leading-relaxed">
-            {GITHUB_ACTION_SNIPPET}
-          </pre>
-        </section>
+        )}
       </div>
-
-      <BatchScannerModal
-        isOpen={modalOpen}
-        onClose={() => setModalOpen(false)}
-        onSelectPattern={onSelectPattern}
-      />
     </div>
   );
 };

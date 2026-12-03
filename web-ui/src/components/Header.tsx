@@ -16,37 +16,32 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleTheme,
 }) => {
   const tabs: Array<{ id: AppTab; label: string }> = [
-    { id: 'analyzer', label: '01. ANALYZER & GRAPH' },
-    { id: 'sandbox', label: '02. SANDBOX & DEBUGGER' },
-    { id: 'equivalence', label: '03. EQUIVALENCE DIFF' },
-    { id: 'scanner', label: '04. CODEBASE SCANNER & CLI' },
+    { id: 'analyzer', label: 'Analyzer' },
+    { id: 'sandbox', label: 'Sandbox & Debugger' },
+    { id: 'equivalence', label: 'Equivalence Diff' },
+    { id: 'scanner', label: 'Codebase Scanner' },
   ];
 
   return (
     <header className="border-b border-[var(--border-strong)] bg-[var(--bg-surface)]">
       <div className="max-w-[1440px] mx-auto px-6 pt-3 pb-0 flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-baseline gap-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
             <h1 className="text-base font-bold tracking-tight uppercase font-mono">
               REDOS-SHIELD
             </h1>
-            <span className="text-xs font-mono text-[var(--text-muted)]">
-              STATIC AUTOMATA AMBIGUITY ANALYZER &amp; DFA COMPILER
+            <span className="text-[10px] font-mono px-1.5 py-0.5 border border-[var(--border-strong)] bg-[var(--bg-subtle)] text-[var(--text-muted)]">
+              v1.0
             </span>
           </div>
 
-          <div className="flex items-center gap-3 text-xs font-mono">
-            <span className="hidden lg:inline text-[var(--text-muted)]">
-              ENGINE: RUST WASM32 / TARJAN SCC
-            </span>
-            <button
-              onClick={onToggleTheme}
-              aria-label="Toggle color theme"
-              className="border border-[var(--border-strong)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-inset)] text-[var(--text-primary)] px-2.5 py-1 transition-colors cursor-pointer"
-            >
-              THEME: {theme.toUpperCase()}
-            </button>
-          </div>
+          <button
+            onClick={onToggleTheme}
+            aria-label="Toggle color theme"
+            className="text-xs font-mono border border-[var(--border-strong)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-inset)] text-[var(--text-primary)] px-2.5 py-1 transition-colors cursor-pointer"
+          >
+            {theme === 'dark' ? 'LIGHT MODE' : 'DARK MODE'}
+          </button>
         </div>
 
         <nav className="flex flex-wrap gap-1 -mb-px">
