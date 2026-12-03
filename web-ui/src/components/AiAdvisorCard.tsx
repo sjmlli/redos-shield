@@ -197,15 +197,34 @@ export const AiAdvisorCard: React.FC<AiAdvisorCardProps> = ({
     }
 
     if (activeTab === 'scanner') {
+      let scannedHits: string[] = [];
+      let fileCount = 1;
+      try {
+        const raw = localStorage.getItem('redos_scanner_files_v1');
+        if (raw) {
+          const files = JSON.parse(raw) as { name: string; content: string }[];
+          fileCount = files.length;
+          files.forEach((f) => {
+            f.content.split('\n').forEach((line, idx) => {
+              const m = line.match(/\/([^\/\n]+)\/[gimsuy]*/);
+              if (m && /(\+|\*).*(\+|\*)/.test(m[1])) {
+                scannedHits.push(`${f.name}:L${idx + 1} (/${m[1]}/)`);
+              }
+            });
+          });
+        }
+      } catch {}
+
       if (mode === 'primary') {
+        const hitSummary = scannedHits.length > 0 ? scannedHits.slice(0, 3).join(' , ') : 'No nested quantifiers detected';
         return isFa
           ? [
-              `• اولویت‌بندی ممیزی کد: ابتدا موارد قرمز O(2^n) را اصلاح کنید چون با ورودی ۳۰ کاراکتری سرور را قفل می‌کنند.`,
-              `• موارد زرد O(n^k): در ورودی‌های چند کیلوبایتی باعث کندی شدید و افزایش مصرف CPU می‌شوند.`,
+              `• ممیزی زنده (${fileCount} فایل): ${scannedHits.length} الگوی پرخطر در کد شما شناسایی شد: ${hitSummary}`,
+              `• اولویت اول: ابتدا موارد دارای تکرار توخالی (Nested Quantifiers) را اصلاح کنید چون با ورودی ۳۰ کاراکتری سرور را قفل می‌کنند.`,
             ].join('\n')
           : [
-              `• Audit Triage: Fix red O(2^n) findings first—inputs under 30 chars can freeze event loops.`,
-              `• Yellow O(n^k) Findings: Cause severe latency spikes on multi-kilobyte payloads.`,
+              `• Live Audit (${fileCount} file(s)): Detected ${scannedHits.length} high-risk pattern(s): ${hitSummary}`,
+              `• Top Priority: Fix nested quantifiers first—payloads under 30 chars can freeze event loops.`,
             ].join('\n');
       }
       if (mode === 'secondary') {
@@ -379,7 +398,7 @@ export const AiAdvisorCard: React.FC<AiAdvisorCardProps> = ({
       >
         <span className="w-9 h-9 rounded-full border border-[var(--border-strong)] bg-[var(--accent-inv-bg)] text-[var(--accent-inv-fg)] flex flex-col items-center justify-center font-mono text-[10px] font-bold tracking-tighter">
           <span>AI</span>
-          <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] mt-0.5" />
+          <span className={`w-1.5 h-1.5 rounded-full mt-0.5 ${report.risk_level === 'Exponential' ? 'bg-[#EF4444]' : report.risk_level === 'Polynomial' ? 'bg-[#F59E0B]' : 'bg-[#10B981]'}`} />
         </span>
       </button>
 

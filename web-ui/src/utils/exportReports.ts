@@ -136,3 +136,45 @@ export function exportAsSarif(pattern: string, report: AnalysisReport) {
     'application/sarif+json'
   );
 }
+
+export function exportAsHtml(pattern: string, report: AnalysisReport) {
+  const isVuln = report.risk_level !== 'Safe';
+  const badgeColor = report.risk_level === 'Exponential' ? '#DC2626' : report.risk_level === 'Polynomial' ? '#D97706' : '#059669';
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>ReDoS-Shield Security Advisory</title>
+<style>
+  body { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; background: #0f172a; color: #f8fafc; padding: 32px; line-height: 1.6; }
+  .card { max-width: 820px; margin: 0 auto; background: #1e293b; border: 1px solid #334155; padding: 28px; }
+  .badge { display: inline-block; padding: 4px 10px; font-weight: bold; background: ${badgeColor}; color: #fff; font-size: 12px; }
+  pre { background: #0f172a; padding: 14px; border: 1px solid #334155; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+  th, td { border: 1px solid #334155; padding: 8px 12px; text-align: left; font-size: 13px; }
+  th { background: #0f172a; }
+  @media print { body { background: #fff; color: #000; } .card { background: #fff; border-color: #ccc; } pre, th { background: #f8fafc; } }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #334155;padding-bottom:16px;">
+      <div><strong>REDOS-SHIELD FORMAL AUDIT REPORT</strong><br/><small>${new Date().toUTCString()}</small></div>
+      <span class="badge">${report.risk_level.toUpperCase()} · ${report.complexity_notation}</span>
+    </div>
+    <h3>Analyzed Pattern</h3>
+    <pre>${pattern.replace(/</g, '&lt;')}</pre>
+    <h3>Deterministic O(n) Rewrite</h3>
+    <pre>${(report.sanitized_regex || pattern).replace(/</g, '&lt;')}</pre>
+    <table>
+      <tr><th>Metric</th><th>Value</th></tr>
+      <tr><td>NFA States</td><td>${report.nfa_nodes.length}</td></tr>
+      <tr><td>Product M² States</td><td>${report.product_nodes.length}</td></tr>
+      <tr><td>Minimized DFA States</td><td>${report.dfa_nodes.length}</td></tr>
+      <tr><td>Adversarial Witness</td><td>${isVuln ? (report.full_exploit_string || 'N/A').replace(/</g, '&lt;') : 'None (Linear O(n))'}</td></tr>
+    </table>
+  </div>
+</body>
+</html>`;
+  triggerDownload('redos-shield-report.html', html, 'text/html');
+}
