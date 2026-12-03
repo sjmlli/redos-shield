@@ -17,7 +17,7 @@ interface ScannedItem {
 const SAMPLE_SOURCE = `// Sample authentication & routing validation file
 const emailRegex = /^([a-zA-Z0-9]+)*@gmail\\.com$/;
 const slugRegex = /^[a-z0-9_-]{3,16}$/;
-const trimSpace = /^\s+|\s+$/;
+const trimSpace = /^\\s+|\\s+$/;
 const nestedPlus = new RegExp("^(a+)+$");
 const safeHex = /^#[0-9a-fA-F]{6}$/;
 const polyChain = /^a*a*a*b$/;
@@ -184,6 +184,26 @@ export const ScannerTab: React.FC<ScannerTabProps> = ({ onSelectPattern }) => {
                 onChange={(e) => handleFilesSelected(e.target.files)}
                 className="hidden"
               />
+              <button
+                onClick={() => {
+                  setFilesMap([{ name: 'custom-snippet.ts', content: '' }]);
+                  setActiveFileIdx(0);
+                }}
+                title="Start with an empty file"
+                className="px-2 py-0.5 text-[11px] font-mono border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-inset)] cursor-pointer"
+              >
+                NEW
+              </button>
+              <button
+                onClick={() => {
+                  setFilesMap([{ name: 'auth-validators.ts', content: SAMPLE_SOURCE }]);
+                  setActiveFileIdx(0);
+                }}
+                title="Load sample vulnerable code"
+                className="px-2 py-0.5 text-[11px] font-mono border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-inset)] cursor-pointer"
+              >
+                SAMPLE
+              </button>
               <button
                 onClick={() => fileInputRef.current?.click()}
                 className="px-2 py-0.5 text-[11px] font-mono border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-inset)] cursor-pointer"

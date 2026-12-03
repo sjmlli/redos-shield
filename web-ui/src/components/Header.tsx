@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 
 export type AppTab = 'analyzer' | 'sandbox' | 'equivalence' | 'scanner';
 
@@ -15,6 +15,7 @@ export const Header: React.FC<HeaderProps> = ({
   theme,
   onToggleTheme,
 }) => {
+  const [copiedUrl, setCopiedUrl] = useState(false);
   const tabs: Array<{ id: AppTab; label: string }> = [
     { id: 'analyzer', label: 'Analyzer' },
     { id: 'sandbox', label: 'Sandbox & Debugger' },
@@ -35,13 +36,25 @@ export const Header: React.FC<HeaderProps> = ({
             </span>
           </div>
 
-          <button
-            onClick={onToggleTheme}
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => {
+                navigator.clipboard.writeText(window.location.href);
+                setCopiedUrl(true);
+                setTimeout(() => setCopiedUrl(false), 1800);
+              }}
+              className="text-xs font-mono border border-[var(--border-strong)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-inset)] text-[var(--text-primary)] px-2.5 py-1 transition-colors cursor-pointer"
+            >
+              {copiedUrl ? 'COPIED!' : 'SHARE URL'}
+            </button>
+            <button
+              onClick={onToggleTheme}
             aria-label="Toggle color theme"
             className="text-xs font-mono border border-[var(--border-strong)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-inset)] text-[var(--text-primary)] px-2.5 py-1 transition-colors cursor-pointer"
           >
             {theme === 'dark' ? 'LIGHT MODE' : 'DARK MODE'}
-          </button>
+            </button>
+          </div>
         </div>
 
         <nav className="flex flex-wrap gap-1 -mb-px">
