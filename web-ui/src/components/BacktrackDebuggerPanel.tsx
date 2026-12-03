@@ -24,7 +24,7 @@ export const BacktrackDebuggerPanel: React.FC<BacktrackDebuggerPanelProps> = ({
   const [probeInput, setProbeInput] = useState<string>(defaultProbe);
   const [stepIdx, setStepIdx] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
-  const [playbackSpeed, setPlaybackSpeed] = useState<number>(0.5);
+  const [playbackSpeed, setPlaybackSpeed] = useState<number>(1.0);
   const [debuggerActive, setDebuggerActive] = useState<boolean>(false);
 
   useEffect(() => {
@@ -39,14 +39,17 @@ export const BacktrackDebuggerPanel: React.FC<BacktrackDebuggerPanelProps> = ({
 
   useEffect(() => {
     if (!isPlaying || !debuggerActive || simulation.trace.length === 0) return;
-    const delayMs = Math.round(360 / playbackSpeed);
+    const rawDelay = Math.round(300 / playbackSpeed);
+    const delayMs = Math.max(40, rawDelay);
+    const stride = rawDelay < 40 ? Math.max(1, Math.round(40 / rawDelay)) : 1;
+
     const timer = window.setInterval(() => {
       setStepIdx((prev) => {
-        if (prev + 1 >= simulation.trace.length) {
+        if (prev + stride >= simulation.trace.length) {
           setIsPlaying(false);
-          return prev;
+          return simulation.trace.length - 1;
         }
-        return prev + 1;
+        return prev + stride;
       });
     }, delayMs);
     return () => window.clearInterval(timer);
@@ -182,51 +185,49 @@ export const BacktrackDebuggerPanel: React.FC<BacktrackDebuggerPanelProps> = ({
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5">
-                {/* Playback Speed Multiplier */}
-                <div className="flex border border-[var(--border-strong)] bg-[var(--bg-inset)] font-mono text-[10px]">
-                  {([0.25, 0.5, 1, 2] as const).map((spd) => (
-                    <button
-                      key={spd}
-                      type="button"
-                      onClick={() => setPlaybackSpeed(spd)}
-                      title={`Playback speed ${spd}x`}
-                      className={`px-1.5 py-0.5 cursor-pointer border-l first:border-l-0 border-[var(--border-muted)] ${
-                        playbackSpeed === spd
-                          ? 'bg-[var(--accent-inv-bg)] text-[var(--accent-inv-fg)] font-bold'
-                          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                      }`}
-                    >
-                      {spd}x
-                    </button>
-                  ))}
-                </div>
-
-                {/* Direct Step Jump Input */}
-                <div className="flex items-center gap-1 px-2 py-0.5 border border-[#2563EB] bg-[#EFF6FF] dark:bg-[#1E3A8A]/40 text-[#1D4ED8] dark:text-[#93C5FD] font-mono text-[11px] font-bold">
-                  <span>Step</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={simulation.trace.length}
-                    value={Math.min(stepIdx + 1, simulation.trace.length)}
-                    onChange={(e) => {
-                      const raw = parseInt(e.target.value, 10);
-                      if (!Number.isNaN(raw)) {
-                        const clamped = Math.max(1, Math.min(simulation.trace.length, raw));
-                        setDebuggerActive(true);
-                        setIsPlaying(false);
-                        setStepIdx(clamped - 1);
-                      }
-                    }}
-                    aria-label="Jump to VM step"
-                    className="w-11 px-1 py-0 text-center bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-strong)] focus:outline-none"
-                  />
-                  <span>/ {simulation.trace.length}</span>
-                </div>
+              {/* Direct Step Jump Input */}
+              <div className="flex items-center gap-1 px-2 py-0.5 border border-[#2563EB] bg-[#EFF6FF] dark:bg-[#1E3A8A]/40 text-[#1D4ED8] dark:text-[#93C5FD] font-mono text-[11px] font-bold">
+                <span>Step</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={simulation.trace.length}
+                  value={Math.min(stepIdx + 1, simulation.trace.length)}
+                  onChange={(e) => {
+                    const raw = parseInt(e.target.value, 10);
+                    if (!Number.isNaN(raw)) {
+                      const clamped = Math.max(1, Math.min(simulation.trace.length, raw));
+                      setDebuggerActive(true);
+                      setIsPlaying(false);
+                      setStepIdx(clamped - 1);
+                    }
+                  }}
+                  aria-label="Jump to VM step"
+                  className="w-14 px-1 py-0 text-center bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-strong)] focus:outline-none"
+                />
+                <span>/ {simulation.trace.length}</span>
               </div>
             </div>
 
+            {/* Smooth Speed Slider (0.1x to 10.0x) */}
+            <div className="flex items-center gap-2.5 px-2.5 py-1.5 border border-[var(--border-muted)] bg-[var(--bg-inset)] font-mono text-[11px]">
+              <span className="text-[var(--text-muted)] uppercase whitespace-nowrap">Speed:</span>
+              <input
+                type="range"
+                min={0.1}
+                max={10}
+                step={0.1}
+                value={playbackSpeed}
+                onChange={(e) => setPlaybackSpeed(parseFloat(e.target.value))}
+                aria-label="Playback speed multiplier"
+                className="flex-1 accent-[var(--text-primary)] cursor-pointer"
+              />
+              <span className="w-11 text-right font-bold text-[var(--text-primary)]">
+                {playbackSpeed.toFixed(1)}x
+              </span>
+            </div>
+
+            {/* Timeline Scrubber */}
             <input
               type="range"
               min={0}
