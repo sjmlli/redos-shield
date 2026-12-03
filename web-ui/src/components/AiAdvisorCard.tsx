@@ -197,34 +197,40 @@ export const AiAdvisorCard: React.FC<AiAdvisorCardProps> = ({
     }
 
     if (activeTab === 'scanner') {
-      let scannedHits: string[] = [];
       let fileCount = 1;
+      let vulnList: { file: string; line: number; pattern: string; risk: string; complexity: string }[] = [];
       try {
-        const raw = localStorage.getItem('redos_scanner_files_v1');
-        if (raw) {
-          const files = JSON.parse(raw) as { name: string; content: string }[];
-          fileCount = files.length;
-          files.forEach((f) => {
-            f.content.split('\n').forEach((line, idx) => {
-              const m = line.match(/\/([^\/\n]+)\/[gimsuy]*/);
-              if (m && /(\+|\*).*(\+|\*)/.test(m[1])) {
-                scannedHits.push(`${f.name}:L${idx + 1} (/${m[1]}/)`);
-              }
-            });
-          });
+        const rawFiles = localStorage.getItem('redos_scanner_files_v1');
+        if (rawFiles) fileCount = JSON.parse(rawFiles).length || 1;
+        const rawFindings = localStorage.getItem('redos_scanner_findings_v1');
+        if (rawFindings) {
+          const all = JSON.parse(rawFindings);
+          vulnList = all.filter((x: { risk: string }) => x.risk !== 'Safe');
         }
       } catch {}
 
       if (mode === 'primary') {
-        const hitSummary = scannedHits.length > 0 ? scannedHits.slice(0, 3).join(' , ') : 'No nested quantifiers detected';
+        const crit = vulnList.filter((v) => v.risk === 'Exponential');
+        const poly = vulnList.filter((v) => v.risk === 'Polynomial');
+        const details = vulnList
+          .slice(0, 4)
+          .map((v) => `${v.file}:L${v.line} /${v.pattern}/ (${v.complexity})`)
+          .join(' | ');
+
         return isFa
           ? [
-              `• ممیزی زنده (${fileCount} فایل): ${scannedHits.length} الگوی پرخطر در کد شما شناسایی شد: ${hitSummary}`,
-              `• اولویت اول: ابتدا موارد دارای تکرار توخالی (Nested Quantifiers) را اصلاح کنید چون با ورودی ۳۰ کاراکتری سرور را قفل می‌کنند.`,
+              `• ممیزی زنده (${fileCount} فایل): ${vulnList.length} الگوی آسیب‌پذیر شناسایی شد (${crit.length} بحرانی O(2^n) و ${poly.length} چندجمله‌ای).`,
+              vulnList.length > 0
+                ? `• موارد نیازمند اصلاح: ${details}`
+                : `• وضعیت عالی: تمام الگوهای اسکن‌شده خطی O(n) و امن هستند.`,
+              `• اولویت اقدام: ابتدا موارد بحرانی O(2^n) را اصلاح کنید یا دکمه AUTO-FIX CODE را بزنید.`,
             ].join('\n')
           : [
-              `• Live Audit (${fileCount} file(s)): Detected ${scannedHits.length} high-risk pattern(s): ${hitSummary}`,
-              `• Top Priority: Fix nested quantifiers first—payloads under 30 chars can freeze event loops.`,
+              `• Live Audit (${fileCount} file(s)): Found ${vulnList.length} vulnerable pattern(s) (${crit.length} Critical O(2^n), ${poly.length} Polynomial).`,
+              vulnList.length > 0
+                ? `• Flagged Locations: ${details}`
+                : `• Clean Audit: All scanned patterns execute in linear O(n) time.`,
+              `• Action Plan: Patch Critical O(2^n) patterns first or click AUTO-FIX CODE.`,
             ].join('\n');
       }
       if (mode === 'secondary') {
