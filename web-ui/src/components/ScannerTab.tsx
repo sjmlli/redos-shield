@@ -151,6 +151,42 @@ export const ScannerTab: React.FC<ScannerTabProps> = ({ onSelectPattern }) => {
     URL.revokeObjectURL(url);
   };
 
+  const handleAutoFixActiveFile = () => {
+    const vulns = scannedItems.filter(
+      (i) => i.file === activeFile.name && i.report.risk_level !== 'Safe' && i.report.sanitized_regex
+    );
+    if (vulns.length === 0) return;
+
+    let updated = activeFile.content;
+    for (const v of vulns) {
+      const safe = v.report.sanitized_regex!;
+      // Replace literal /pattern/
+      updated = updated.split(`/${v.pattern}/`).join(`/${safe}/`);
+      // Replace string constructor patterns ("pattern" or 'pattern')
+      const escapedForDouble = v.pattern.replace(/\\/g, '\\\\');
+      const safeForDouble = safe.replace(/\\/g, '\\\\');
+      updated = updated.split(`"${escapedForDouble}"`).join(`"${safeForDouble}"`);
+      updated = updated.split(`'${escapedForDouble}'`).join(`'${safeForDouble}'`);
+    }
+
+    setFilesMap((prev) =>
+      prev.map((item, idx) => (idx === activeFileIdx ? { ...item, content: updated } : item))
+    );
+  };
+
+  const handleDownloadFixedFile = () => {
+    const blob = new Blob([activeFile.content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const baseName = activeFile.name.split('/').pop() || 'fixed-code.ts';
+    a.download = `fixed-${baseName}`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
   const activeFile = filesMap[activeFileIdx] ?? filesMap[0];
   const expCount = scannedItems.filter((i) => i.report.risk_level === 'Exponential').length;
   const polyCount = scannedItems.filter((i) => i.report.risk_level === 'Polynomial').length;
@@ -258,12 +294,29 @@ export const ScannerTab: React.FC<ScannerTabProps> = ({ onSelectPattern }) => {
               <span className="text-[#92400E] dark:text-[#FCD34D] font-bold">POLYNOMIAL: {polyCount}</span>
             </div>
 
-            <button
-              onClick={handleExportBatchSarif}
-              className="px-2.5 py-1 text-[11px] font-bold border border-[var(--border-strong)] bg-[var(--accent-inv-bg)] text-[var(--accent-inv-fg)] cursor-pointer"
-            >
-              EXPORT SARIF 2.1
-            </button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                onClick={handleAutoFixActiveFile}
+                disabled={expCount + polyCount === 0}
+                title="Replace all vulnerable regexes in the active file with safe deterministic rewrites"
+                className="px-2.5 py-1 text-[11px] font-bold border border-[#059669] bg-[#ECFDF5] dark:bg-[#064E3B]/50 text-[#065F46] dark:text-[#6EE7B7] disabled:opacity-40 cursor-pointer"
+              >
+                AUTO-FIX CODE
+              </button>
+              <button
+                onClick={handleDownloadFixedFile}
+                title="Download the patched source file"
+                className="px-2.5 py-1 text-[11px] font-bold border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-inset)] cursor-pointer"
+              >
+                DOWNLOAD FILE
+              </button>
+              <button
+                onClick={handleExportBatchSarif}
+                className="px-2.5 py-1 text-[11px] font-bold border border-[var(--border-strong)] bg-[var(--accent-inv-bg)] text-[var(--accent-inv-fg)] cursor-pointer"
+              >
+                EXPORT SARIF 2.1
+              </button>
+            </div>
           </div>
 
           <div className="overflow-x-auto max-h-[540px] overflow-y-auto">

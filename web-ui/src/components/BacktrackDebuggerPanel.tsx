@@ -73,6 +73,29 @@ export const BacktrackDebuggerPanel: React.FC<BacktrackDebuggerPanelProps> = ({
     }
   }, [debuggerActive, currentStep]);
 
+  useEffect(() => {
+    if (!debuggerActive || simulation.trace.length === 0) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        setStepIdx((prev) => (prev + 1 >= simulation.trace.length ? 0 : prev));
+        setIsPlaying((p) => !p);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setIsPlaying(false);
+        setStepIdx((s) => Math.min(simulation.trace.length - 1, s + 1));
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setIsPlaying(false);
+        setStepIdx((s) => Math.max(0, s - 1));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [debuggerActive, simulation.trace.length]);
+
   const chars = Array.from(probeInput);
 
   return (
