@@ -7,6 +7,25 @@ interface AiAdvisorCardProps {
   onApplyPattern: (pat: string) => void;
 }
 
+
+function renderBidiSafeText(text: string, isFa: boolean) {
+  if (!isFa) return text;
+  const parts = text.split(/(\/[^\s\n]+\/|O\([^)]+\)|M²|NFA|DFA)/g);
+  return parts.map((part, idx) =>
+    /^(\/[^\s\n]+\/|O\([^)]+\)|M²|NFA|DFA)$/.test(part) ? (
+      <bdi
+        key={idx}
+        dir="ltr"
+        className="inline-block font-mono px-1 mx-0.5 bg-[var(--bg-surface)] border border-[var(--border-muted)] text-[var(--text-primary)]"
+      >
+        {part}
+      </bdi>
+    ) : (
+      <React.Fragment key={idx}>{part}</React.Fragment>
+    )
+  );
+}
+
 type Provider = 'local-heuristic' | 'gemini' | 'ollama';
 type OutputLang = 'en' | 'fa';
 type ActionMode = 'explain' | 'refactor' | 'tests';
@@ -305,7 +324,7 @@ export const AiAdvisorCard: React.FC<AiAdvisorCardProps> = ({
               outLang === 'fa' ? 'font-sans text-right' : 'font-mono text-left'
             }`}
           >
-            {aiResponse}
+            {renderBidiSafeText(aiResponse, outLang === 'fa')}
           </pre>
         )}
       </div>
