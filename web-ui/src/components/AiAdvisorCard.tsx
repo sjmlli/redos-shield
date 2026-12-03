@@ -46,13 +46,13 @@ export const AiAdvisorCard: React.FC<AiAdvisorCardProps> = ({
   const [lastMode, setLastMode] = useState<ActionMode>('explain');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const buildLocalSummary = (mode: ActionMode) => {
+  const buildLocalSummary = (mode: ActionMode, lang: OutputLang = outLang) => {
     const fix = report.sanitized_regex ?? pattern;
     const sampleValid = report.valid_samples?.[0] ?? 'abc';
     const sampleExploit = report.full_exploit_string || 'aaaaaaaaaaaaaaaaaaaaaaaa!';
 
     if (mode === 'tests') {
-      if (outLang === 'fa') {
+      if (lang === 'fa') {
         return [
           `// تست‌های واحد (Unit Tests) تولید شده برای الگوی /${pattern}/:`,
           `describe('Regex Security & Regression Suite', () => {`,
@@ -85,7 +85,7 @@ export const AiAdvisorCard: React.FC<AiAdvisorCardProps> = ({
     }
 
     if (mode === 'refactor') {
-      if (outLang === 'fa') {
+      if (lang === 'fa') {
         return report.risk_level === 'Safe'
           ? `• عبارت /${pattern}/ هم‌اکنون خطی O(n) و بهینه است و نیازی به بازنویسی ندارد.`
           : `• عبارت آسیب‌پذیر: /${pattern}/ (${report.complexity_notation})\n• جایگزین قطعی و خطی O(n): /${fix}/\n• نکته: این عبارت دقیقاً همان زبان قبلی را می‌پذیرد اما بدون هیچ‌گونه Backtracking اجرا می‌شود.`;
@@ -96,7 +96,7 @@ export const AiAdvisorCard: React.FC<AiAdvisorCardProps> = ({
     }
 
     // Default: explain
-    if (outLang === 'fa') {
+    if (lang === 'fa') {
       if (report.risk_level === 'Safe') {
         return [
           `• وضعیت اتوماتا: عبارت /${pattern}/ در اتوماتای حاصل‌ضرب M² هیچ حلقه مبهم یا هم‌پوشانی ندارد.`,
@@ -126,17 +126,17 @@ export const AiAdvisorCard: React.FC<AiAdvisorCardProps> = ({
     ].join('\n');
   };
 
-  const handleAction = async (mode: ActionMode) => {
+  const handleAction = async (mode: ActionMode, targetLang: OutputLang = outLang) => {
     setLastMode(mode);
     setErrorMsg(null);
     if (provider === 'local-heuristic') {
-      setAiResponse(buildLocalSummary(mode));
+      setAiResponse(buildLocalSummary(mode, targetLang));
       return;
     }
 
     setLoading(true);
     const langInstruction =
-      outLang === 'fa'
+      targetLang === 'fa'
         ? 'Respond in clear technical Persian (فارسی), keeping regex patterns, code snippets, and Big-O notations in English.'
         : 'Respond concisely in technical English.';
 
@@ -203,7 +203,10 @@ export const AiAdvisorCard: React.FC<AiAdvisorCardProps> = ({
         <div className="flex items-center gap-2 font-mono text-[10px]">
           <div className="flex border border-[var(--border-strong)] bg-[var(--bg-surface)]">
             <button
-              onClick={() => setOutLang('en')}
+              onClick={() => {
+                setOutLang('en');
+                if (aiResponse) handleAction(lastMode, 'en');
+              }}
               className={`px-1.5 py-0.5 cursor-pointer ${
                 outLang === 'en'
                   ? 'bg-[var(--accent-inv-bg)] text-[var(--accent-inv-fg)] font-bold'
@@ -213,14 +216,17 @@ export const AiAdvisorCard: React.FC<AiAdvisorCardProps> = ({
               EN
             </button>
             <button
-              onClick={() => setOutLang('fa')}
+              onClick={() => {
+                setOutLang('fa');
+                if (aiResponse) handleAction(lastMode, 'fa');
+              }}
               className={`px-1.5 py-0.5 border-l border-[var(--border-strong)] cursor-pointer ${
                 outLang === 'fa'
                   ? 'bg-[var(--accent-inv-bg)] text-[var(--accent-inv-fg)] font-bold'
                   : 'text-[var(--text-muted)]'
               }`}
             >
-              فارسی
+              FA
             </button>
           </div>
 
