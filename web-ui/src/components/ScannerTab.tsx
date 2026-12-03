@@ -188,6 +188,20 @@ export const ScannerTab: React.FC<ScannerTabProps> = ({ onSelectPattern }) => {
   };
 
   const activeFile = filesMap[activeFileIdx] ?? filesMap[0];
+  React.useEffect(() => {
+    try {
+      const summary = scannedItems.map((i) => ({
+        file: i.file,
+        line: i.line,
+        pattern: i.pattern,
+        risk: i.report.risk_level,
+        complexity: i.report.complexity_notation,
+      }));
+      localStorage.setItem('redos_scanner_findings_v1', JSON.stringify(summary));
+      window.dispatchEvent(new Event('redos-scanner-updated'));
+    } catch {}
+  }, [scannedItems]);
+
   const expCount = scannedItems.filter((i) => i.report.risk_level === 'Exponential').length;
   const polyCount = scannedItems.filter((i) => i.report.risk_level === 'Polynomial').length;
 

@@ -382,6 +382,17 @@ export const AiAdvisorCard: React.FC<AiAdvisorCardProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, pattern]);
 
+  useEffect(() => {
+    const onScanUpdate = () => {
+      if (isOpen && activeTab === 'scanner' && provider === 'local-heuristic') {
+        setAiResponse(buildLocalSummary(lastMode, outLang));
+      }
+    };
+    window.addEventListener('redos-scanner-updated', onScanUpdate);
+    return () => window.removeEventListener('redos-scanner-updated', onScanUpdate);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, activeTab, provider, lastMode, outLang]);
+
   const actions = TAB_ACTIONS[activeTab];
   const isCodeOutput = activeTab === 'analyzer' && lastMode === 'tertiary';
 
