@@ -274,18 +274,16 @@ export function App() {
         </div>
       )}
 
-      {activeTab === 'scanner' && (
-        <div className="flex-1">
-          <Suspense fallback={<div className="max-w-[1440px] mx-auto px-6 py-6"><ChunkFallback /></div>}>
-            <ScannerTab
-              onSelectPattern={(pat) => {
-                setPattern(pat);
-                setActiveTab('analyzer');
-              }}
-            />
-          </Suspense>
-        </div>
-      )}
+      <div className={activeTab === 'scanner' ? 'flex-1' : 'hidden'}>
+        <Suspense fallback={<div className="max-w-[1440px] mx-auto px-6 py-6"><ChunkFallback /></div>}>
+          <ScannerTab
+            onSelectPattern={(pat) => {
+              setPattern(pat);
+              setActiveTab('analyzer');
+            }}
+          />
+        </Suspense>
+      </div>
 
       <Footer
         isValidSyntax={report.is_valid_syntax}
