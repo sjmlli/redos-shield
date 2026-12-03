@@ -8,6 +8,7 @@ interface ScannerTabProps {
 
 interface ScannedItem {
   id: string;
+  file: string;
   line: number;
   pattern: string;
   report: AnalysisReport;
@@ -28,7 +29,7 @@ function extractRegexPatterns(code: string): Array<{ line: number; pattern: stri
   const lines = code.split(/\r?\n/);
 
   const literalRegex = /(?:^|[=(:,\[!&|?]\s*)\/((?:\\.|[^\\/\r\n])+)\/[gimsuy]*/g;
-  const ctorRegex = /(?:new\s+RegExp|RegExp|re\.compile|regexp\.MustCompile)\s*\(\s*r?(["'\`])((?:\\.|[^\\])*?)\1/g;
+  const ctorRegex = /(?:new\s+RegExp|RegExp|re\.compile|regexp\.MustCompile)\s*\(\s*r?(["'`])((?:\\.|[^\\])*?)\1/g;
 
   lines.forEach((lineText, idx) => {
     const trimmed = lineText.trim();
@@ -61,40 +62,62 @@ function extractRegexPatterns(code: string): Array<{ line: number; pattern: stri
 }
 
 export const ScannerTab: React.FC<ScannerTabProps> = ({ onSelectPattern }) => {
-  const [sourceCode, setSourceCode] = useState<string>(SAMPLE_SOURCE);
-  const [fileName, setFileName] = useState<string>('auth-validators.ts');
+  const [filesMap, setFilesMap] = useState<Array<{ name: string; content: string }>>([
+    { name: 'auth-validators.ts', content: SAMPLE_SOURCE },
+  ]);
+  const [activeFileIdx, setActiveFileIdx] = useState<number>(0);
   const [showCliGuide, setShowCliGuide] = useState<boolean>(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const folderInputRef = useRef<HTMLInputElement | null>(null);
 
   const scannedItems: ScannedItem[] = useMemo(() => {
-    const extracted = extractRegexPatterns(sourceCode);
     const items: ScannedItem[] = [];
-
-    extracted.forEach((entry, idx) => {
-      const report = analyze_regex(entry.pattern) as AnalysisReport;
-      if (report.is_valid_syntax) {
-        items.push({
-          id: `${idx}-${entry.line}`,
-          line: entry.line,
-          pattern: entry.pattern,
-          report,
-        });
-      }
+    filesMap.forEach((fileObj, fIdx) => {
+      const extracted = extractRegexPatterns(fileObj.content);
+      extracted.forEach((entry, idx) => {
+        const report = analyze_regex(entry.pattern) as AnalysisReport;
+        if (report.is_valid_syntax) {
+          items.push({
+            id: `${fIdx}-${idx}-${entry.line}`,
+            file: fileObj.name,
+            line: entry.line,
+            pattern: entry.pattern,
+            report,
+          });
+        }
+      });
     });
 
     const rank = { Exponential: 0, Polynomial: 1, Safe: 2 };
     return items.sort((a, b) => rank[a.report.risk_level] - rank[b.report.risk_level]);
-  }, [sourceCode]);
+  }, [filesMap]);
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setFileName(file.name);
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      if (typeof ev.target?.result === 'string') setSourceCode(ev.target.result);
-    };
-    reader.readAsText(file);
+  const handleFilesSelected = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const validExt = /\.(js|ts|jsx|tsx|py|go|java|rs|php|rb|txt)$/i;
+    const loaded: Array<{ name: string; content: string }> = [];
+
+    for (const file of Array.from(fileList)) {
+      const relPath = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
+      if (
+        relPath.includes('node_modules/') ||
+        relPath.includes('/target/') ||
+        relPath.includes('/dist/') ||
+        relPath.includes('/.git/')
+      ) {
+        continue;
+      }
+      if (!validExt.test(file.name)) continue;
+      if (file.size > 512 * 1024) continue;
+      const text = await file.text();
+      loaded.push({ name: relPath, content: text });
+      if (loaded.length >= 150) break;
+    }
+
+    if (loaded.length > 0) {
+      setFilesMap(loaded);
+      setActiveFileIdx(0);
+    }
   };
 
   const handleExportBatchSarif = () => {
@@ -111,7 +134,7 @@ export const ScannerTab: React.FC<ScannerTabProps> = ({ onSelectPattern }) => {
             message: {
               text: `Pattern /${v.pattern}/ exhibits ${v.report.complexity_notation}. Suggested rewrite: ${v.report.sanitized_regex ?? 'N/A'}`,
             },
-            locations: [{ physicalLocation: { artifactLocation: { uri: fileName }, region: { startLine: v.line, startColumn: 1 } } }],
+            locations: [{ physicalLocation: { artifactLocation: { uri: v.file }, region: { startLine: v.line, startColumn: 1 } } }],
           })),
         },
       ],
@@ -121,57 +144,96 @@ export const ScannerTab: React.FC<ScannerTabProps> = ({ onSelectPattern }) => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${fileName}.redos.sarif.json`;
+    a.download = `redos-audit.sarif.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
   };
 
+  const activeFile = filesMap[activeFileIdx] ?? filesMap[0];
   const expCount = scannedItems.filter((i) => i.report.risk_level === 'Exponential').length;
   const polyCount = scannedItems.filter((i) => i.report.risk_level === 'Polynomial').length;
 
   return (
     <div className="max-w-[1440px] w-full mx-auto px-6 py-6 space-y-6">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left: Source Input */}
         <section className="lg:col-span-5 bg-[var(--bg-surface)] border border-[var(--border-strong)] flex flex-col">
-          <div className="border-b border-[var(--border-strong)] px-4 py-2 bg-[var(--bg-subtle)] flex items-center justify-between">
-            <span className="text-[11px] font-mono font-semibold uppercase tracking-wider">
-              SOURCE INPUT ({fileName})
+          <div className="border-b border-[var(--border-strong)] px-4 py-2 bg-[var(--bg-subtle)] flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-mono font-semibold uppercase tracking-wider truncate max-w-[200px]">
+              {filesMap.length > 1 ? `PROJECT (${filesMap.length} FILES)` : activeFile.name}
             </span>
-            <div>
+            <div className="flex items-center gap-1.5">
               <input
                 ref={fileInputRef}
                 type="file"
                 accept=".js,.ts,.jsx,.tsx,.py,.go,.java,.rs,.txt"
-                onChange={handleFileUpload}
+                onChange={(e) => handleFilesSelected(e.target.files)}
+                className="hidden"
+              />
+              <input
+                ref={(el) => {
+                  folderInputRef.current = el;
+                  if (el) {
+                    el.setAttribute('webkitdirectory', '');
+                    el.setAttribute('directory', '');
+                  }
+                }}
+                type="file"
+                multiple
+                onChange={(e) => handleFilesSelected(e.target.files)}
                 className="hidden"
               />
               <button
                 onClick={() => fileInputRef.current?.click()}
-                className="px-2.5 py-0.5 text-[11px] font-mono border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-inset)] cursor-pointer"
+                className="px-2 py-0.5 text-[11px] font-mono border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-inset)] cursor-pointer"
               >
-                UPLOAD FILE
+                FILE
+              </button>
+              <button
+                onClick={() => folderInputRef.current?.click()}
+                className="px-2 py-0.5 text-[11px] font-mono font-bold border border-[var(--border-strong)] bg-[var(--accent-inv-bg)] text-[var(--accent-inv-fg)] cursor-pointer"
+              >
+                SCAN FOLDER
               </button>
             </div>
           </div>
 
+          {filesMap.length > 1 && (
+            <div className="px-3 py-2 border-b border-[var(--border-muted)] bg-[var(--bg-subtle)]">
+              <select
+                value={activeFileIdx}
+                onChange={(e) => setActiveFileIdx(Number(e.target.value))}
+                className="w-full font-mono text-xs bg-[var(--bg-surface)] border border-[var(--border-strong)] px-2 py-1"
+              >
+                {filesMap.map((f, idx) => (
+                  <option key={idx} value={idx}>
+                    {f.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <textarea
-            value={sourceCode}
-            onChange={(e) => setSourceCode(e.target.value)}
+            value={activeFile.content}
+            onChange={(e) => {
+              const val = e.target.value;
+              setFilesMap((prev) =>
+                prev.map((item, idx) => (idx === activeFileIdx ? { ...item, content: val } : item))
+              );
+            }}
             spellCheck={false}
             rows={18}
-            placeholder="Paste source code (JS, TS, Python, Go, Java, Rust)..."
+            placeholder="Paste source code or select a folder to scan..."
             className="w-full p-4 font-mono text-xs bg-[var(--bg-inset)] text-[var(--text-primary)] focus:outline-none resize-y leading-relaxed"
           />
         </section>
 
-        {/* Right: Findings Table */}
         <section className="lg:col-span-7 bg-[var(--bg-surface)] border border-[var(--border-strong)]">
           <div className="border-b border-[var(--border-strong)] px-4 py-2 bg-[var(--bg-subtle)] flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
             <div className="flex items-center gap-3">
-              <span className="font-semibold">EXTRACTED: {scannedItems.length}</span>
+              <span className="font-semibold">PATTERNS: {scannedItems.length}</span>
               <span className="text-[#991B1B] dark:text-[#FCA5A5] font-bold">CRITICAL: {expCount}</span>
               <span className="text-[#92400E] dark:text-[#FCD34D] font-bold">POLYNOMIAL: {polyCount}</span>
             </div>
@@ -184,11 +246,11 @@ export const ScannerTab: React.FC<ScannerTabProps> = ({ onSelectPattern }) => {
             </button>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto max-h-[540px] overflow-y-auto">
             <table className="w-full text-left border-collapse font-mono text-xs">
               <thead>
-                <tr className="border-b border-[var(--border-strong)] bg-[var(--bg-inset)] text-[10px] text-[var(--text-muted)] uppercase">
-                  <th className="py-2 px-3">Line</th>
+                <tr className="border-b border-[var(--border-strong)] bg-[var(--bg-inset)] text-[10px] text-[var(--text-muted)] uppercase sticky top-0">
+                  <th className="py-2 px-3">Location</th>
                   <th className="py-2 px-3">Classification</th>
                   <th className="py-2 px-3">Pattern &amp; Safe Rewrite</th>
                   <th className="py-2 px-3 text-right">Action</th>
@@ -200,7 +262,12 @@ export const ScannerTab: React.FC<ScannerTabProps> = ({ onSelectPattern }) => {
                   const isPoly = item.report.risk_level === 'Polynomial';
                   return (
                     <tr key={item.id} className="hover:bg-[var(--bg-subtle)]">
-                      <td className="py-2.5 px-3 text-[var(--text-muted)]">L{item.line}</td>
+                      <td className="py-2.5 px-3 text-[11px] text-[var(--text-muted)]">
+                        <div className="truncate max-w-[140px]" title={item.file}>
+                          {item.file}
+                        </div>
+                        <div>L{item.line}</div>
+                      </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">
                         <span
                           className={`px-1.5 py-0.5 text-[10px] font-bold border ${
@@ -239,7 +306,6 @@ export const ScannerTab: React.FC<ScannerTabProps> = ({ onSelectPattern }) => {
         </section>
       </div>
 
-      {/* Collapsible CI/CD CLI Integration Section */}
       <div className="bg-[var(--bg-surface)] border border-[var(--border-strong)]">
         <button
           onClick={() => setShowCliGuide((prev) => !prev)}

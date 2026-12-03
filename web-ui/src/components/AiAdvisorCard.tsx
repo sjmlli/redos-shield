@@ -43,6 +43,7 @@ export const AiAdvisorCard: React.FC<AiAdvisorCardProps> = ({
   const [showSettings, setShowSettings] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
   const [aiResponse, setAiResponse] = useState<string | null>(null);
+  const [lastMode, setLastMode] = useState<ActionMode>('explain');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const buildLocalSummary = (mode: ActionMode) => {
@@ -126,6 +127,7 @@ export const AiAdvisorCard: React.FC<AiAdvisorCardProps> = ({
   };
 
   const handleAction = async (mode: ActionMode) => {
+    setLastMode(mode);
     setErrorMsg(null);
     if (provider === 'local-heuristic') {
       setAiResponse(buildLocalSummary(mode));
@@ -319,12 +321,12 @@ export const AiAdvisorCard: React.FC<AiAdvisorCardProps> = ({
 
         {aiResponse && (
           <pre
-            dir={outLang === 'fa' ? 'rtl' : 'ltr'}
+            dir={outLang === 'fa' && lastMode !== 'tests' ? 'rtl' : 'ltr'}
             className={`p-3 border border-[var(--border-strong)] bg-[var(--bg-inset)] text-[var(--text-primary)] whitespace-pre-wrap leading-relaxed text-xs ${
-              outLang === 'fa' ? 'font-sans text-right' : 'font-mono text-left'
+              outLang === 'fa' && lastMode !== 'tests' ? 'font-sans text-right' : 'font-mono text-left'
             }`}
           >
-            {renderBidiSafeText(aiResponse, outLang === 'fa')}
+            {renderBidiSafeText(aiResponse, outLang === 'fa' && lastMode !== 'tests')}
           </pre>
         )}
       </div>

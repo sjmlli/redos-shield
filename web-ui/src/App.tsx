@@ -47,6 +47,7 @@ export function App() {
     return params.get('q') ?? '^(a+)+$';
   });
 
+  const [flags, setFlags] = useState<string>('');
   const [repeatCount, setRepeatCount] = useState<number>(35);
   const [sandboxInput, setSandboxInput] = useState<string>('aaaa');
   const [traceEnabled, setTraceEnabled] = useState<boolean>(false);
@@ -77,13 +78,19 @@ export function App() {
     window.history.replaceState({}, '', url.toString());
   }, [pattern]);
 
+  const effectivePattern = useMemo(() => {
+    if (!flags || !pattern) return pattern;
+    if (pattern.startsWith('^')) return `^(?${flags})${pattern.slice(1)}`;
+    return `(?${flags})${pattern}`;
+  }, [pattern, flags]);
+
   const report: AnalysisReport = useMemo(() => {
-    return analyze_regex(pattern) as AnalysisReport;
-  }, [pattern]);
+    return analyze_regex(effectivePattern) as AnalysisReport;
+  }, [effectivePattern]);
 
   const dfaTrace: DfaTraceResult | null = useMemo(() => {
     if (!report.is_valid_syntax || !traceEnabled) return null;
-    return trace_dfa_execution(pattern, sandboxInput) as DfaTraceResult;
+    return trace_dfa_execution(effectivePattern, sandboxInput) as DfaTraceResult;
   }, [pattern, sandboxInput, report.is_valid_syntax, traceEnabled]);
 
   const handleRunDfaMatcher = (pat: string, input: string): MatcherBenchmarkResult => {
@@ -107,6 +114,10 @@ export function App() {
               onChange={setPattern}
               isValidSyntax={report.is_valid_syntax}
               errorMessage={report.error_message}
+              flags={flags}
+              onToggleFlag={(fl) =>
+                setFlags((prev) => (prev.includes(fl) ? prev.replace(fl, '') : prev + fl))
+              }
             />
 
             {report.is_valid_syntax && (
@@ -183,6 +194,10 @@ export function App() {
               onChange={setPattern}
               isValidSyntax={report.is_valid_syntax}
               errorMessage={report.error_message}
+              flags={flags}
+              onToggleFlag={(fl) =>
+                setFlags((prev) => (prev.includes(fl) ? prev.replace(fl, '') : prev + fl))
+              }
             />
 
             {report.is_valid_syntax && (
