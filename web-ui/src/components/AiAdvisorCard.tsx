@@ -282,27 +282,27 @@ export const AiAdvisorCard: React.FC<AiAdvisorCardProps> = ({
         )}
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            onClick={() => handleAction('explain')}
-            disabled={loading}
-            className="px-2.5 py-1 text-[11px] font-bold border border-[var(--border-strong)] bg-[var(--accent-inv-bg)] text-[var(--accent-inv-fg)] cursor-pointer disabled:opacity-50"
-          >
-            {loading ? 'WORKING...' : 'EXPLAIN CAUSE'}
-          </button>
-          <button
-            onClick={() => handleAction('refactor')}
-            disabled={loading}
-            className="px-2.5 py-1 text-[11px] border border-[var(--border-strong)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-inset)] cursor-pointer disabled:opacity-50"
-          >
-            CLEAN REWRITE
-          </button>
-          <button
-            onClick={() => handleAction('tests')}
-            disabled={loading}
-            className="px-2.5 py-1 text-[11px] border border-[var(--border-strong)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-inset)] cursor-pointer disabled:opacity-50"
-          >
-            UNIT TESTS
-          </button>
+          {([
+            { mode: 'explain', label: loading && lastMode === 'explain' ? 'WORKING...' : 'EXPLAIN CAUSE' },
+            { mode: 'refactor', label: loading && lastMode === 'refactor' ? 'WORKING...' : 'CLEAN REWRITE' },
+            { mode: 'tests', label: loading && lastMode === 'tests' ? 'WORKING...' : 'UNIT TESTS' },
+          ] as const).map(({ mode, label }) => {
+            const isActive = lastMode === mode;
+            return (
+              <button
+                key={mode}
+                onClick={() => handleAction(mode)}
+                disabled={loading}
+                className={`px-2.5 py-1 text-[11px] border border-[var(--border-strong)] transition-colors cursor-pointer disabled:opacity-50 ${
+                  isActive
+                    ? 'bg-[var(--accent-inv-bg)] text-[var(--accent-inv-fg)] font-bold'
+                    : 'bg-[var(--bg-subtle)] text-[var(--text-primary)] hover:bg-[var(--bg-inset)]'
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
           {report.sanitized_regex && report.risk_level !== 'Safe' && (
             <button
               onClick={() => onApplyPattern(report.sanitized_regex!)}
