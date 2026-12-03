@@ -1,7 +1,7 @@
 {
-  "buildCommand": "npm --prefix web-ui run build",
-  "outputDirectory": "web-ui/dist",
-  "installCommand": "npm --prefix web-ui install",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "installCommand": "npm install",
   "rewrites": [
     { "source": "/(.*)", "destination": "/index.html" }
   ]
