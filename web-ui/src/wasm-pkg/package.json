@@ -1,0 +1,15 @@
+{
+  "name": "redos-shield-core",
+  "type": "module",
+  "version": "0.1.0",
+  "files": [
+    "redos_shield_core_bg.wasm",
+    "redos_shield_core.js",
+    "redos_shield_core.d.ts"
+  ],
+  "main": "redos_shield_core.js",
+  "types": "redos_shield_core.d.ts",
+  "sideEffects": [
+    "./snippets/*"
+  ]
+}
