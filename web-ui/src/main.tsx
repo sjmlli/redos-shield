@@ -16,3 +16,9 @@ init()
     document.getElementById('root')!.innerHTML = `<pre style="color:#f43f5e;padding:24px;font-family:monospace;">Wasm Init Error:\n${err}</pre>`;
     console.error(err);
   });
+
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}

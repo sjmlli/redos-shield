@@ -1,0 +1,17 @@
+{
+  "name": "ReDoS-Shield — Formal Automata & ReDoS Analyzer",
+  "short_name": "ReDoS-Shield",
+  "description": "Static automata ambiguity analyzer, deterministic DFA compiler, and ReDoS security scanner powered by Rust & WebAssembly.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0A0A0A",
+  "theme_color": "#111111",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

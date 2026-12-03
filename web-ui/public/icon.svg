@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="64" fill="#111111"/>
+  <rect x="24" y="24" width="464" height="464" rx="48" fill="none" stroke="#10B981" stroke-width="16"/>
+  <text x="256" y="235" text-anchor="middle" fill="#FFFFFF" font-family="monospace" font-size="112" font-weight="bold">M²</text>
+  <text x="256" y="340" text-anchor="middle" fill="#10B981" font-family="monospace" font-size="52" font-weight="bold">SHIELD</text>
+</svg>

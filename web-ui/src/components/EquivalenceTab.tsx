@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { check_regex_equivalence } from '../wasm-pkg/redos_shield_core';
-import type { EquivalenceResult } from '../types/analyzer';
+import { analyze_regex, check_regex_equivalence } from '../wasm-pkg/redos_shield_core';
+import type { AnalysisReport, EquivalenceResult } from '../types/analyzer';
 
 interface EquivalenceTabProps {
   initialPattern: string;
@@ -22,6 +22,9 @@ export const EquivalenceTab: React.FC<EquivalenceTabProps> = ({
 }) => {
   const [pattern1, setPattern1] = useState<string>(initialPattern);
   const [pattern2, setPattern2] = useState<string>(sanitizedPattern ?? '^a+$');
+
+  const rep1: AnalysisReport = useMemo(() => analyze_regex(pattern1) as AnalysisReport, [pattern1]);
+  const rep2: AnalysisReport = useMemo(() => analyze_regex(pattern2) as AnalysisReport, [pattern2]);
 
   const result: EquivalenceResult = useMemo(() => {
     return check_regex_equivalence(pattern1, pattern2) as EquivalenceResult;
@@ -151,6 +154,50 @@ export const EquivalenceTab: React.FC<EquivalenceTabProps> = ({
           </div>
         )}
       </div>
+    
+      {rep1.is_valid_syntax && rep2.is_valid_syntax && (
+        <section className="bg-[var(--bg-surface)] border border-[var(--border-strong)] p-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {[
+              { label: 'R₁ AUTOMATON PROFILE', rep: rep1 },
+              { label: 'R₂ AUTOMATON PROFILE', rep: rep2 },
+            ].map((item, i) => (
+              <div
+                key={i}
+                className="border border-[var(--border-strong)] bg-[var(--bg-inset)] p-3 font-mono text-xs space-y-2"
+              >
+                <div className="flex items-center justify-between border-b border-[var(--border-muted)] pb-1.5">
+                  <span className="font-bold">{item.label}</span>
+                  <span
+                    className={
+                      item.rep.risk_level === 'Safe'
+                        ? 'text-[#059669] dark:text-[#6EE7B7] font-bold'
+                        : 'text-[#DC2626] dark:text-[#FCA5A5] font-bold'
+                    }
+                  >
+                    {item.rep.complexity_notation}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-2 text-center pt-1">
+                  <div className="p-1.5 bg-[var(--bg-surface)] border border-[var(--border-muted)]">
+                    <div className="text-[10px] text-[var(--text-muted)]">NFA STATES</div>
+                    <div className="font-bold">{item.rep.nfa_nodes.length}</div>
+                  </div>
+                  <div className="p-1.5 bg-[var(--bg-surface)] border border-[var(--border-muted)]">
+                    <div className="text-[10px] text-[var(--text-muted)]">M² STATES</div>
+                    <div className="font-bold">{item.rep.product_nodes.length}</div>
+                  </div>
+                  <div className="p-1.5 bg-[var(--bg-surface)] border border-[var(--border-muted)]">
+                    <div className="text-[10px] text-[var(--text-muted)]">MIN DFA</div>
+                    <div className="font-bold">{item.rep.dfa_nodes.length}</div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
     </div>
   );
 };
