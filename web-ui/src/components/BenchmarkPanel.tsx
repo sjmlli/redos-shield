@@ -169,7 +169,7 @@ export const BenchmarkPanel: React.FC<BenchmarkPanelProps> = ({
     <section className="bg-[var(--bg-surface)] border border-[var(--border-strong)]">
       <div className="border-b border-[var(--border-strong)] px-4 py-2 bg-[var(--bg-subtle)] flex items-center justify-between gap-2">
         <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-[var(--text-primary)]">
-          SEC. 05 — EMPIRICAL GROWTH CURVE (JS vs. RUST DFA)
+          EMPIRICAL GROWTH CURVE (JS vs. RUST DFA)
         </span>
 
         <button

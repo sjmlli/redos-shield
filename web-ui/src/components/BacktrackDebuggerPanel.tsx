@@ -74,7 +74,7 @@ export const BacktrackDebuggerPanel: React.FC<BacktrackDebuggerPanelProps> = ({
     <section className="bg-[var(--bg-surface)] border border-[var(--border-strong)]">
       <div className="border-b border-[var(--border-strong)] px-4 py-2 bg-[var(--bg-subtle)] flex items-center justify-between gap-2">
         <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-[var(--text-primary)]">
-          SEC. 07 — BACKTRACKING VM STEP DEBUGGER
+          BACKTRACKING VM STEP DEBUGGER
         </span>
 
         <button
