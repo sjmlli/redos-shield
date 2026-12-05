@@ -14,7 +14,7 @@
 
 ## 🌟 Overview
 
-**ReDoS-Shield** is a formal verification and security analysis workbench designed for Regular Expressions. Built with a zero-dependency Rust automata engine compiled to **WebAssembly (`wasm32`)** and paired with an engineering-grade **React + TypeScript** workbench, it statically detects Regular Expression Denial of Service (ReDoS) vulnerabilities, synthesizes minimal adversarial witness strings, rewrites vulnerable expressions into guaranteed linear-time equivalents, and benchmarks backtracking engines against $O(n)$ DFA execution.
+**ReDoS-Shield** is a formal verification and security analysis workbench designed for Regular Expressions. Built with a zero-dependency Rust automata engine compiled to **WebAssembly (`wasm32`)** and paired with an engineering-grade **React + TypeScript** workbench, it statically detects Regular Expression Denial of Service (ReDoS) vulnerabilities, synthesizes minimal adversarial witness strings, rewrites vulnerable expressions into guaranteed linear-time equivalents, and benchmarks backtracking engines against O(n) DFA execution.
 
 🌐 **Experience it live:** [redos-shield.vercel.app](https://redos-shield.vercel.app)
 
